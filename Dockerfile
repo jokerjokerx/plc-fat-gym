@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 ARG IRONPLC_VERSION=0.241.0
 ARG IRONPLC_SHA256=7339d862d137def67c401647236cd4417557ee8c19f0891f5ce7faaab33c6449

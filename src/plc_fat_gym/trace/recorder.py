@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -70,10 +71,13 @@ class TraceRecorder:
 
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
+        # Write to a sibling temp file and replace atomically so no partial
+        # JSONL file is ever observable at ``path``.
+        temp = target.with_name(target.name + ".tmp")
         digest = hashlib.sha256()
         byte_count = 0
         try:
-            with target.open("wb") as handle:
+            with temp.open("wb") as handle:
                 for row in rows:
                     line = self.serialize_row(row, test_case_id) + "\n"
                     encoded = line.encode("utf-8")
@@ -85,9 +89,10 @@ class TraceRecorder:
                     handle.write(encoded)
                     digest.update(encoded)
                     byte_count += len(encoded)
+            os.replace(temp, target)
         except BaseException:
             try:
-                target.unlink(missing_ok=True)
+                temp.unlink(missing_ok=True)
             except OSError:
                 pass
             raise

@@ -9,6 +9,7 @@ difficulty: advanced
 environment:
   simulation_only: true
   scan_interval_ms: 10
+  supported_scan_intervals: [10]
   duration_ms: 1200
   max_scans: 120
   dialect: iec61131-3-ed2

@@ -1,8 +1,14 @@
 name: CI
 
+# Residual supply-chain risk: actions are referenced by release tags, not commit
+# SHAs. Pin them to reviewed SHAs before a 1.0 release (tracked in SECURITY.md).
+# No standalone lint job is configured yet; tests import/compile the source and
+# the boundary guard is a focused static check.
+
 "on":
   push:
     branches:
+      - master
       - main
   pull_request:
   workflow_dispatch:
@@ -16,7 +22,7 @@ concurrency:
 
 jobs:
   test:
-    name: ${{ matrix.os }} / Python 3.12
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -25,6 +31,9 @@ jobs:
         os:
           - ubuntu-latest
           - windows-latest
+        python-version:
+          - "3.12"
+          - "3.13"
     defaults:
       run:
         shell: bash
@@ -33,10 +42,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
@@ -79,6 +88,13 @@ jobs:
           New-Item -ItemType Directory -Force -Path $downloadDir, $installDir | Out-Null
           $installer = Join-Path $downloadDir $asset
           Invoke-WebRequest -Uri "https://github.com/ironplc/ironplc/releases/download/v$version/$asset" -OutFile $installer
+          # The release's .sha256 asset for the Windows installer is a SHA-512
+          # digest (128 hex characters), not SHA-256.
+          $expectedSha512 = "018A77942AA4975E07164B18B44F50505EBDC8BB6EEBEB0F78EF9339B69EAADB46B993E10367EA32284908D275E8EB48A9AEFFB5263551957191D154DF0190DD"
+          $actualSha512 = (Get-FileHash -LiteralPath $installer -Algorithm SHA512).Hash
+          if ($actualSha512 -ne $expectedSha512) {
+            throw "IronPLC Windows installer SHA-512 mismatch: $actualSha512"
+          }
           # NSIS silent install: /S disables the GUI, /D= must be last and unquoted.
           Start-Process -FilePath $installer -ArgumentList "/S /D=$installDir" -Wait
           $cc = Join-Path $installDir "bin\ironplcc.exe"
@@ -90,7 +106,7 @@ jobs:
 
       - name: Sync environment (frozen lockfile)
         shell: bash
-        run: uv sync --python 3.12 --frozen
+        run: uv sync --python ${{ matrix.python-version }} --frozen
 
       - name: Validate all scenarios and JSON Schemas
         shell: bash
@@ -188,6 +204,51 @@ jobs:
       - name: Run tests with coverage gate
         shell: bash
         run: uv run --no-sync pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80
+
+      - name: Build wheel and verify packaged data outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv build --out-dir dist
+          repo="$PWD"
+          temp="${RUNNER_TEMP//\\//}"
+          site="$temp/plc-fat-gym-wheel-site"
+          work="$temp/plc-fat-gym-wheel-cwd"
+          rm -rf "$site" "$work"
+          mkdir -p "$site" "$work"
+          if [ -x .venv/bin/python ]; then
+            py="$repo/.venv/bin/python"
+            cli="$repo/.venv/bin/plc-fat-gym"
+          else
+            py="$repo/.venv/Scripts/python.exe"
+            cli="$repo/.venv/Scripts/plc-fat-gym.exe"
+          fi
+          uv pip install --python "$py" --no-deps --target "$site" \
+            dist/plc_fat_gym-0.1.0-py3-none-any.whl
+          cd "$work"
+          export PYTHONPATH="$site"
+          "$cli" scenarios
+          "$py" - <<'PY'
+          from pathlib import Path
+          import plc_fat_gym
+          from plc_fat_gym.scenarios import ScenarioLoader
+
+          module = Path(plc_fat_gym.__file__).resolve()
+          site = Path(next(p for p in __import__("sys").path if p and "plc-fat-gym-wheel-site" in p)).resolve()
+          assert site in module.parents, f"expected wheel module under {site}, got {module}"
+          loader = ScenarioLoader()
+          summaries = loader.list_scenarios()
+          assert len(summaries) == 5, len(summaries)
+          cases = 0
+          defects = 0
+          for summary in summaries:
+              bundle = loader.load_scenario(summary.id)
+              cases += len(bundle.tests.test_cases)
+              if bundle.defects_manifest is not None:
+                  defects += len(bundle.defects_manifest.defects)
+          assert cases == 40 and defects == 26, (cases, defects)
+          print(f"Wheel smoke passed: {len(summaries)} scenarios / {cases} cases / {defects} defects from packaged data")
+          PY
 
       - name: End-to-end closed-loop demo
         shell: bash

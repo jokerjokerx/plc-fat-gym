@@ -1,0 +1,66 @@
+name: Scenario or defect-sample proposal
+description: Propose a new virtual industrial scenario or human-reviewed defect sample.
+title: "[Scenario]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read `CONTRIBUTING.md` and `docs/safety-boundaries.md` first. All scenarios are
+        simulation-only; never include real PLC addresses, plant data, or hardware procedures.
+
+  - type: input
+    id: scenario_name
+    attributes:
+      label: Proposed scenario ID
+      placeholder: e.g. batch_filling_006
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Industrial behavior to verify
+      description: Describe the control behavior, operating modes, and why it matters for acceptance testing.
+    validations:
+      required: true
+
+  - type: textarea
+    id: io
+    attributes:
+      label: I/O contract and timing
+      description: Inputs, outputs, data types, scan interval, total scans, and duration.
+    validations:
+      required: true
+
+  - type: textarea
+    id: tests
+    attributes:
+      label: Proposed acceptance cases
+      description: List the test cases and the specific failure or recovery behavior each one targets.
+    validations:
+      required: true
+
+  - type: textarea
+    id: defects
+    attributes:
+      label: Defect samples
+      description: Describe human-reviewed defects, expected categories, and how compile errors / equivalent mutants will be excluded from the denominator.
+
+  - type: textarea
+    id: provenance
+    attributes:
+      label: Provenance and license
+      description: State whether the scenario is original, adapted from public material, or derived from a reference. Include source and license.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: acknowledgements
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: This proposal is pure-virtual and requires no real PLC, fieldbus, or hardware access.
+          required: true
+        - label: I understand that defect labels must be reviewed against actual observed behavior, not only declared categories.
+          required: true

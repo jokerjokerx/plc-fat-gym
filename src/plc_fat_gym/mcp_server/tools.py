@@ -34,6 +34,15 @@ from ..core.session import (
 from ..reports.json_report import format_console_report
 from ..reports.html_report import export_html_report
 from ..reports.json_report import export_json_report
+from ..reports.evidence import (
+    ReportEvidenceError,
+    build_quality_provenance,
+    load_persisted_traces,
+    new_quality_run_id,
+    quality_failure_reasons,
+    quality_status,
+    utc_now_iso,
+)
 from ..scenarios import ScenarioValidationError
 from ..verification.assertions import ScenarioRunReport
 
@@ -178,20 +187,9 @@ class PlcFatGymTools:
     # -------------------------------------------------------------- evidence glue
 
     def _load_traces(self, report: ScenarioRunReport) -> dict[str, list[ScanTraceRow]]:
-        """Reload persisted per-test-case trace rows through the public engine API."""
+        """Reload and strictly verify persisted trace evidence for ``report``."""
 
-        traces: dict[str, list[ScanTraceRow]] = {}
-        if not report.test_results:
-            return traces
-        for result in report.test_results:
-            try:
-                raw_rows = self._engine.get_trace(report.run_id, test_case_id=result.test_case_id)
-            except Exception:  # pragma: no cover - missing trace must not mask the report
-                continue
-            rows = [ScanTraceRow.model_validate(row) for row in raw_rows]
-            if rows:
-                traces[result.test_case_id] = rows
-        return traces
+        return load_persisted_traces(self._engine, report)
 
     def _export_run_evidence(
         self, report: ScenarioRunReport, formats: set[str]
@@ -204,23 +202,27 @@ class PlcFatGymTools:
             "report_json_path": None,
         }
         if not report.artifact_dir:
-            return evidence
+            raise ReportEvidenceError(
+                f"run {report.run_id!r} has no artifact_dir; cannot export verified evidence"
+            )
         try:
             run_dir = resolve_within_root(self._engine.artifacts_dir, report.run_id)
         except SandboxViolationError:
-            return evidence
+            raise
         if not run_dir.is_dir():
-            return evidence
+            raise FileNotFoundError(
+                f"run directory for run {report.run_id!r} not found under the artifacts root"
+            )
         traces = self._load_traces(report)
         if "json" in formats:
             target = resolve_within_root(run_dir, "report.json")
             evidence["report_json_path"] = str(
-                export_json_report(report, target, traces if traces else None)
+                export_json_report(report, target, traces, strict=True)
             )
         if "html" in formats:
             target = resolve_within_root(run_dir, "report.html")
             evidence["report_html_path"] = str(
-                export_html_report(report, target, traces if traces else None)
+                export_html_report(report, target, traces, strict=True)
             )
         return evidence
 
@@ -625,11 +627,11 @@ class PlcFatGymTools:
         json_path: Path | None = None
         if format in ("html", "both"):
             html_path = export_html_report(
-                report, resolve_within_root(run_dir, "report.html"), traces if traces else None
+                report, resolve_within_root(run_dir, "report.html"), traces, strict=True
             )
         if format in ("json", "both"):
             json_path = export_json_report(
-                report, resolve_within_root(run_dir, "report.json"), traces if traces else None
+                report, resolve_within_root(run_dir, "report.json"), traces, strict=True
             )
         return {
             "ok": True,
@@ -662,9 +664,27 @@ class PlcFatGymTools:
             seed=seed,
         )
         data = report.model_dump(mode="json")
+        scenario_sha256 = self._engine.get_scenario(report.scenario_id).scenario_sha256
+        run_id = new_quality_run_id(report.scenario_id)
+        created_at = utc_now_iso()
+        provenance = build_quality_provenance(
+            report.scenario_id,
+            scenario_sha256,
+            run_id=run_id,
+            created_at=created_at,
+            snapshot_dir=None,
+        )
+        status = quality_status(report)
+        reasons = quality_failure_reasons(report)
         return {
             **data,
             "ok": True,
+            "run_id": run_id,
+            "created_at": created_at,
+            "scenario_sha256": scenario_sha256,
+            "provenance": provenance,
+            "quality_status": status,
+            "quality_failure_reasons": reasons,
             "scenario_id": report.scenario_id,
             "backend_name": report.backend_name,
             "backend_version": report.backend_version,

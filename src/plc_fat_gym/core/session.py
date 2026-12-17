@@ -59,7 +59,10 @@ class ExecutionLimits(BaseModel):
 
     hard_max_scans: int = Field(default=1000, ge=1, le=1000)
     hard_max_duration_ms: int = Field(default=60000, ge=1, le=60000)
-    wall_clock_timeout_s: float = Field(default=15.0, gt=0.0, le=120.0)
+    # The IronPLC MCP `run` ceiling is 5,000 ms wall-clock; the engine passes
+    # this value straight through as timeout_seconds, so the limit model uses
+    # the same cap instead of advertising a 15 s budget the backend cannot honour.
+    wall_clock_timeout_s: float = Field(default=5.0, gt=0.0, le=5.0)
     max_trace_bytes: int = Field(default=8 * 1024 * 1024, ge=1024)
     max_source_bytes: int = Field(default=256 * 1024, ge=1024)
 

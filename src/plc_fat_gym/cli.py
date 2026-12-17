@@ -30,6 +30,16 @@ from .core.session import (
     resolve_within_root,
 )
 from .reports.html_report import export_html_report, export_quality_html_report
+from .reports.evidence import (
+    ReportEvidenceError,
+    build_quality_provenance,
+    load_persisted_traces,
+    new_quality_run_id,
+    quality_exit_code,
+    quality_failure_reasons,
+    quality_status,
+    utc_now_iso,
+)
 from .reports.json_report import (
     export_json_report,
     export_quality_json_report,
@@ -48,11 +58,15 @@ APP_HELP: str = (
     "connect to a real PLC, fieldbus or industrial device. Reports are evidence "
     "artifacts only: they are not an IEC 61508 / ISO 13849 functional-safety "
     "certification and do not replace on-site FAT/SAT acceptance."
+    "\n\nSafety boundaries: docs/safety-boundaries.md "
+    "(simulation-only; reports are evidence artifacts only and are not a "
+    "functional-safety certification)."
 )
 
 _HANDLED_ERRORS = (
     ScenarioValidationError,
     SandboxViolationError,
+    ReportEvidenceError,
     FileNotFoundError,
     IsADirectoryError,
     NotADirectoryError,
@@ -150,18 +164,9 @@ def _read_source(st_file: Path) -> str:
 
 
 def _load_traces(engine: AcceptanceEngine, report: ScenarioRunReport) -> dict[str, list[ScanTraceRow]]:
-    traces: dict[str, list[ScanTraceRow]] = {}
-    if not report.test_results:
-        return traces
-    for result in report.test_results:
-        try:
-            raw_rows = engine.get_trace(report.run_id, test_case_id=result.test_case_id)
-        except Exception:
-            continue
-        rows = [ScanTraceRow.model_validate(row) for row in raw_rows]
-        if rows:
-            traces[result.test_case_id] = rows
-    return traces
+    """Load and strictly verify every persisted trace claimed by ``report``."""
+
+    return load_persisted_traces(engine, report)
 
 
 def _fmt_initial(value: Any) -> str:
@@ -195,6 +200,15 @@ def _sanitize_metadata(value: Any, depth: int = 0) -> Any:
 
 
 # --------------------------------------------------------------------------- scenarios
+
+
+@app.command("version")
+def version_command() -> None:
+    """Print the installed PLC-FAT-Gym version and simulation-only notice."""
+
+    typer.echo(f"plc-fat-gym {__version__}")
+    typer.echo("Simulation-only virtual PLC bench; not a functional-safety certification.")
+    typer.echo("Safety boundaries: docs/safety-boundaries.md")
 
 
 @app.command("scenarios")
@@ -580,11 +594,11 @@ def run_command(
             run_dir = resolve_within_root(engine.artifacts_dir, report.run_id)
             traces = _load_traces(engine, report)
             json_path = export_json_report(
-                report, resolve_within_root(run_dir, "report.json"), traces if traces else None
+                report, resolve_within_root(run_dir, "report.json"), traces, strict=True
             )
             if html:
                 html_path = export_html_report(
-                    report, resolve_within_root(run_dir, "report.html"), traces if traces else None
+                    report, resolve_within_root(run_dir, "report.html"), traces, strict=True
                 )
     except _HANDLED_ERRORS as exc:
         _fail(str(exc), 2)
@@ -632,30 +646,80 @@ def quality_command(
     quality_report: Optional[TestQualityReport] = None
     json_path: Optional[Path] = None
     html_path: Optional[Path] = None
+    snapshot_json_path: Optional[Path] = None
+    snapshot_html_path: Optional[Path] = None
+    run_id: Optional[str] = None
+    created_at: Optional[str] = None
+    scenario_sha256: Optional[str] = None
+    provenance: dict[str, Any] = {}
+    failure_reasons: list[str] = []
     try:
         with _make_engine(state) as engine:
+            scenario_sha256 = engine.get_scenario(scenario_id).scenario_sha256
             quality_report = engine.evaluate_test_quality(
                 scenario_id, backend=backend, scan_interval_ms=scan_interval_ms, seed=seed
             )
             quality_dir = resolve_within_root(
                 engine.artifacts_dir, f"quality/{quality_report.scenario_id}"
             )
+            run_id = new_quality_run_id(quality_report.scenario_id)
+            created_at = utc_now_iso()
+            snapshot_rel = f"quality/{quality_report.scenario_id}/runs/{run_id}"
+            snapshot_dir = resolve_within_root(engine.artifacts_dir, snapshot_rel)
+            if snapshot_dir.exists():
+                raise ReportEvidenceError(
+                    f"immutable quality snapshot already exists: {snapshot_dir}"
+                )
+            provenance = build_quality_provenance(
+                quality_report.scenario_id,
+                scenario_sha256 or "",
+                run_id=run_id,
+                created_at=created_at,
+                snapshot_dir=snapshot_rel,
+            )
+            snapshot_json_path = export_quality_json_report(
+                quality_report,
+                resolve_within_root(snapshot_dir, "quality_report.json"),
+                provenance=provenance,
+            )
+            if html:
+                snapshot_html_path = export_quality_html_report(
+                    quality_report,
+                    resolve_within_root(snapshot_dir, "quality_report.html"),
+                    provenance=provenance,
+                )
+            # Compatibility "latest" view: same bytes/provenance as the
+            # immutable run snapshot, written atomically after it.
             json_path = export_quality_json_report(
-                quality_report, resolve_within_root(quality_dir, "quality_report.json")
+                quality_report,
+                resolve_within_root(quality_dir, "quality_report.json"),
+                provenance=provenance,
             )
             if html:
                 html_path = export_quality_html_report(
-                    quality_report, resolve_within_root(quality_dir, "quality_report.html")
+                    quality_report,
+                    resolve_within_root(quality_dir, "quality_report.html"),
+                    provenance=provenance,
                 )
     except _HANDLED_ERRORS as exc:
         _fail(str(exc), 2)
 
     assert quality_report is not None
     report = quality_report
+    failure_reasons = quality_failure_reasons(report)
+    status = quality_status(report)
     payload = report.model_dump(mode="json")
+    payload["run_id"] = run_id
+    payload["created_at"] = created_at
+    payload["scenario_sha256"] = scenario_sha256
+    payload["provenance"] = provenance
+    payload["quality_status"] = status
+    payload["quality_failure_reasons"] = failure_reasons
     payload["artifacts"] = {
         "report_json_path": str(json_path) if json_path is not None else None,
         "report_html_path": str(html_path) if html_path is not None else None,
+        "snapshot_json_path": str(snapshot_json_path) if snapshot_json_path is not None else None,
+        "snapshot_html_path": str(snapshot_html_path) if snapshot_html_path is not None else None,
     }
     if as_json:
         _emit_json(payload)
@@ -663,8 +727,15 @@ def quality_command(
         rate_text = "N/A" if report.detection_rate_pct is None else f"{report.detection_rate_pct:.2f}%"
         typer.echo("PLC-FAT-Gym — Test Quality Report")
         typer.echo(f"Scenario:       {_clean(report.scenario_id)}")
+        if run_id is not None:
+            typer.echo(f"Run ID:         {_clean(run_id)}")
+        if created_at is not None:
+            typer.echo(f"Created at:     {_clean(str(created_at))}")
         typer.echo(f"Backend:        {_clean(report.backend_name)} {_clean(report.backend_version)}")
         typer.echo(f"Reference:      {'PASSED' if report.reference_passed else 'NOT PASSED'}")
+        typer.echo(f"Quality gate:   {status}")
+        if failure_reasons:
+            typer.echo("Gate failures:  " + ", ".join(_clean(reason) for reason in failure_reasons))
         typer.echo(f"Total samples:  {report.total_samples}")
         typer.echo(
             f"Detection rate: {rate_text} "
@@ -698,7 +769,11 @@ def quality_command(
             typer.echo(f"Evidence JSON: {json_path}")
         if html_path is not None:
             typer.echo(f"HTML report:   {html_path}")
-    raise typer.Exit(code=0)
+        if snapshot_json_path is not None:
+            typer.echo(f"Snapshot JSON: {snapshot_json_path}")
+        if snapshot_html_path is not None:
+            typer.echo(f"Snapshot HTML: {snapshot_html_path}")
+    raise typer.Exit(code=quality_exit_code(report))
 
 
 # --------------------------------------------------------------------------- compare
@@ -788,11 +863,11 @@ def report_command(
             traces = _load_traces(engine, report)
             if format in ("html", "both"):
                 html_path = export_html_report(
-                    report, resolve_within_root(run_dir, "report.html"), traces if traces else None
+                    report, resolve_within_root(run_dir, "report.html"), traces, strict=True
                 )
             if format in ("json", "both"):
                 json_path = export_json_report(
-                    report, resolve_within_root(run_dir, "report.json"), traces if traces else None
+                    report, resolve_within_root(run_dir, "report.json"), traces, strict=True
                 )
     except _HANDLED_ERRORS as exc:
         _fail(str(exc), 2)

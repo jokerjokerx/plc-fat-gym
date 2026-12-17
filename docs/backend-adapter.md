@@ -1,6 +1,6 @@
 # IronPLC 后端适配层实测文档（Backend Adapter）
 
-> 负责人：2号成员（软件 PLC 运行环境与后端适配层）
+> 维护：PLC-FAT-Gym 维护者；后端适配层实测记录
 > 实测工具链：**IronPLC v0.241.0**（官方 GitHub Release `v0.241.0`，Windows x86_64）
 > 实测日期：2026-12-16
 > 对应代码：`src/plc_fat_gym/backends/`、`tests/integration/test_ironplc_backend.py`
@@ -26,10 +26,22 @@
 New-Item -ItemType Directory -Force -Path .tools/ironplc/downloads, .tools/ironplc/bin | Out-Null
 curl.exe -sL -o .tools/ironplc/downloads/ironplcc-x86_64-windows.exe `
   "https://github.com/ironplc/ironplc/releases/download/v0.241.0/ironplcc-x86_64-windows.exe"
+# 校验发布资产：v0.241.0 的 .sha256 文件实际给出 SHA-512（128 位十六进制）
+$expected = "018A77942AA4975E07164B18B44F50505EBDC8BB6EEBEB0F78EF9339B69EAADB46B993E10367EA32284908D275E8EB48A9AEFFB5263551957191D154DF0190DD"
+$actual = (Get-FileHash .tools/ironplc/downloads/ironplcc-x86_64-windows.exe -Algorithm SHA512).Hash
+if ($actual -ne $expected) { throw "IronPLC Windows asset SHA-512 mismatch: $actual" }
 # 静默安装到项目内隔离目录（NSIS 要求 /D= 放在最后且不要加引号）
+$installDir = Join-Path (Get-Location) ".tools\ironplc"
 Start-Process -FilePath (Resolve-Path .tools/ironplc/downloads/ironplcc-x86_64-windows.exe) `
-  -ArgumentList "/S /D=C:\Users\1\.gemini\antigravity\scratch\plc-fat-gym\.tools\ironplc" -Wait
+  -ArgumentList "/S /D=$installDir" -Wait
 ```
+
+发布资产与校验说明：`ironplcc-x86_64-windows.exe` 为 8,393,370 字节；同目录的
+`ironplcc-x86_64-windows.exe.sha256` 内容为上述 SHA-512 摘要（本机
+`Get-FileHash -Algorithm SHA512` 实测一致，2026-12-16）。Linux musl tar 包使用发布
+资产 SHA-256（`7339d862d137def67c401647236cd4417557ee8c19f0891f5ce7faaab33c6449`），
+Docker 与 CI 均按此校验；Windows CI 与 README 安装步骤同样校验 SHA-512。若上游替换
+了发布资产或摘要文件，必须重新下载、复算并更新所有固定摘要。
 
 ### 1.2 安装产物（实测）
 
@@ -188,7 +200,7 @@ END_PROGRAM
 
 ---
 
-## 4. 统一适配层 API（给 3/4/5/6 号成员直接调用）
+## 4. 统一适配层 API
 
 ### 4.1 导入
 
@@ -370,7 +382,7 @@ END_PROGRAM
 - 候选源码可以带自己的 `CONFIGURATION/RESOURCE/TASK`（比如 `TASK main_task(INTERVAL := T#100ms, PRIORITY := 1);`）——`validate()` 会按原样检查它，但 `compile()/execute()` 会**屏蔽 CONFIGURATION**，实际扫描周期由 `ExecutionRequest.scan_interval_ms` 决定（通过 `freewheeling_interval_ms`）。因此案例的扫描周期与激励时序都应以 `ExecutionRequest.scan_interval_ms` 为准。
 - 候选源码不要包含网络/文件/外部系统访问逻辑（IronPLC VM 沙箱只跑 ST 逻辑；适配层将 MCP 子进程的工作目录与 TEMP/TMP 指向隔离临时目录并在 `close()` 清理）。
 
-### 5.4 缺陷样本编写提示（给 4 号成员）
+### 5.4 缺陷样本编写提示
 
 - 语法缺陷：缺 `;`、缺 `END_IF`、坏字面量等 → `P0002`（带真实行号）。避免在单行内塞太多声明（`VAR x : INT; END_VAR` 这类极简单行风格在部分语义错误上编译器有时不给 span，导致 `line=None`）。**编写缺陷样本时保持多行标准排版**，以便诊断行号可断言。
 - 类型缺陷：`INT := BOOL`、`REAL := INT`、`BOOL := INT` 等 → `P4035` / `P200x`（以真实编译器输出为准）。

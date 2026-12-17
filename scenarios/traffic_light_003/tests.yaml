@@ -31,13 +31,16 @@ test_cases:
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 2
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 3
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 4
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 5
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 6
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
@@ -53,14 +56,19 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
       - scan: 1
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 2
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 3
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 4
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 5
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 6
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
@@ -85,20 +93,28 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
       - scan: 1
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 2
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 3
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 4
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 5
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 6
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 7
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 8
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 9
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
@@ -107,13 +123,16 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 11
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 12
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 13
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 14
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 15
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
@@ -132,12 +151,16 @@ test_cases:
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 2
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 3
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 4
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 5
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 6
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
@@ -146,6 +169,7 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 8
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 9
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
@@ -154,12 +178,16 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 11
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 12
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 13
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 14
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 15
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
@@ -168,6 +196,7 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 4 }
       - scan: 17
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 4 }
       - scan: 18
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 4 }
@@ -176,12 +205,16 @@ test_cases:
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 20
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 21
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 22
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 23
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 24
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
@@ -190,6 +223,7 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 26
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 27
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
@@ -198,12 +232,16 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 29
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 30
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 31
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 32
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
       - scan: 33
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
@@ -212,6 +250,7 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 4 }
       - scan: 35
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 4 }
       - scan: 36
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 4 }
@@ -236,6 +275,7 @@ test_cases:
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 2
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 3
         set: { Enable: true, FaultMode: true }
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 9 }
@@ -250,12 +290,16 @@ test_cases:
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 7
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 8
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 9
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 10
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 11
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
@@ -264,6 +308,7 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 13
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 14
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
@@ -278,12 +323,16 @@ test_cases:
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 18
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 19
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 20
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 21
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 22
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
@@ -308,15 +357,19 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
       - scan: 1
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 2
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 3
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 4
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 5
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 6
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
@@ -337,12 +390,16 @@ test_cases:
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 12
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 13
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 14
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 15
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 16
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
@@ -351,6 +408,7 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 18
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 19
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
@@ -372,8 +430,10 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
       - scan: 1
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 2
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 3
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
@@ -388,12 +448,16 @@ test_cases:
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 7
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 8
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 9
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 10
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
       - scan: 11
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
@@ -402,6 +466,7 @@ test_cases:
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 13
         set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
       - scan: 14
         set: { Enable: true, FaultMode: false }
         expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }

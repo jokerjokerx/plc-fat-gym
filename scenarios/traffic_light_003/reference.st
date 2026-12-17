@@ -54,7 +54,12 @@ END_VAR
     (* 进入新相位当拍立即起动该相位定时器，使相位持续恰为 PT *)
     IF State <> OldState THEN
         IF State = 1 THEN
-            t1(IN := TRUE, PT := T#60ms);
+            (* 只有从相位 4 经 CASE 推进到相位 1 时，t1 在本扫描上方仍处于
+               IN=FALSE；从待机/故障态进入相位 1 时上方已以 IN=TRUE 调用过，
+               这里不再二次调用同一个 TON，避免对调用次数敏感的运行时差异。 *)
+            IF OldState = 4 THEN
+                t1(IN := TRUE, PT := T#60ms);
+            END_IF;
         ELSIF State = 2 THEN
             t2(IN := TRUE, PT := T#30ms);
         ELSIF State = 3 THEN

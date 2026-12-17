@@ -1,0 +1,35 @@
+name: Feature request
+description: Suggest an improvement within PLC-FAT-Gym's virtual acceptance-bench scope.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do, and what currently blocks you?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the smallest useful change and which layer should own it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Existing workarounds or simpler options, if any.
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This request does not add real PLC/hardware access, safety certification, or non-deterministic LLM verdicts.
+          required: true
+        - label: I am willing to contribute tests or documentation for this change.

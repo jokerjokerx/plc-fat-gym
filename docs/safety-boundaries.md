@@ -1,10 +1,10 @@
 # PLC-FAT-Gym 安全与隔离边界规范
 
-> **文档编号**: DOC-SAFETY-001  
-> **状态**: Wave 1 基线（强制约束）  
-> **版本**: 0.1  
-> **撰写**: Agent-1（系统架构师）  
-> **关联文档**: `docs/architecture.md`（架构与模块契约）、`docs/research.md`（许可证与竞品事实）  
+> **文档编号**: DOC-SAFETY-001
+> **状态**: V0.1.0 发布基线（与实现、测试同步校验）
+> **版本**: 0.1.0
+> **维护**: PLC-FAT-Gym 维护者
+> **关联文档**: [architecture.md](architecture.md)（as-built 架构）、[research.md](research.md)（许可证与竞品事实）
 > **约束级别**: 本文档中的“红线”条款为架构级不变量；实现、测试、CLI、MCP、发布文档均不得违反。
 
 ---
@@ -12,7 +12,7 @@
 ## 0. 核心立场（TL;DR）
 
 1. **PLC-FAT-Gym 只连接隔离的虚拟软件 PLC 后端，永远不连接真实生产 PLC、工业现场总线、真实执行器或真实硬件。**
-2. **AI 生成的候选 ST 程序是不可信输入。** 必须在其独立的临时沙箱、受控子进程与硬资源上限内编译/执行，任何越界、超时、超量输出都必须被截断/强杀并记录为受控错误。
+2. **AI 生成的候选 ST 程序是不可信输入。** 必须在独立临时会话、受控子进程与硬资源上限内编译/执行；越界、超时、超量输出必须被拒绝、终止或截断，并以受控错误/状态记录。
 3. **本工具是面向 AI Agent 的虚拟调试研究与实训验收基础设施，不是功能安全工具。** 不具备 IEC 61508、IEC 62061、ISO 13849 等工业功能安全认证，不可替代真实 HIL 测试、安全 PLC 认证及现场 FAT/SAT。
 
 ---
@@ -21,20 +21,20 @@
 
 ### 1.1 允许的后端范围
 
-只允许对接**隔离的虚拟软件 PLC 运行时**，且必须通过受控 `PLC Runtime Adapter Protocol`（`docs/architecture.md` §6）访问：
+只允许对接**隔离的虚拟软件 PLC 运行时**，且必须通过受控 `BackendAdapter` 契约（[architecture.md](architecture.md) §4）访问：
 
-| 允许的后端类型 | 示例 | 约束 |
-|---|---|---|
-| 本地隔离的虚拟软件 PLC | V0.1 IronPLC（本地子进程/MCP stdio） | 默认零网络监听；不连接现场设备；二进制/依赖 pin 版本 |
-| 受控外部进程/容器的开源软 PLC | V0.2 OpenPLC Runtime（仅外部进程/容器 + 回环 REST/CLI） | 只允许容器内/回环通信；GPL 隔离；不得映射或接触真实硬件接口；不得启用真实 I/O 驱动连接物理设备 |
-| 预留虚拟编译/仿真后端 | V0.3 PLCSIM Advanced、V0.4 CODESYS（stub/未来接入） | 接入前必须重新评审安全边界；当前仅 `UNSUPPORTED` 占位 |
+| 后端类型 | 当前状态与约束 |
+|---|---|
+| 本地隔离的虚拟软件 PLC — **IronPLC v0.241.0** | V0.1 唯一注册并交付的后端（`_AVAILABLE_BACKENDS = ("ironplc",)`）；本地子进程 + `ironplcmcp` stdio；无监听端口；工具链 pin 版本并校验发布资产哈希 |
+| 未来外部进程/容器的开源软 PLC（如 OpenPLC） | 仅路线图；V0.1 未交付、未链接、未内置。接入前必须重新评审，只允许容器内/回环通信、GPL 隔离，不得启用真实 I/O 驱动或接触物理接口 |
+| 未来虚拟编译/仿真后端（PLCSIM Advanced、CODESYS 等） | 仅路线图；V0.1 无对应 adapter、无 stub id、无法被 `get_backend` 解析。接入前必须重新评审安全边界 |
 
 ### 1.2 明确禁止的能力（红线，任何版本不得实现）
 
 | 禁止项 | 具体禁止行为 | 说明 |
 |---|---|---|
 | 真实生产 PLC 连接 | 连接真实 PLC 的 IP/主机名/串口、上传/下载真实 PLC 程序、读取/修改真实 PLC 的内存或运行状态、SSH/远程会话到真实控制器 | 不提供 `--plc-ip`、`--host`、`--url`、`--port` 类连接真实目标的 CLI/SDK/MCP 参数；不自动发现网段设备 |
-| 现场总线/工业协议扫描 | Modbus TCP/RTU 局域网扫描或写站、Profinet、EtherCAT、OPC-UA 生产连接/发现、EtherNet/IP、S7 PUT/GET、SLMP、ADS 等任何现场/工业网络探测或控制 | 即使 IronPLC/OpenPLC 本身支持 Modbus 等，本项目也不将其暴露为外部扫描或现场写入能力；OpenPLC 适配仅允许回环/容器内部受控实验通信且不得桥接到物理接口 |
+| 现场总线/工业协议扫描 | Modbus TCP/RTU 局域网扫描或写站、Profinet、EtherCAT、OPC-UA 生产连接/发现、EtherNet/IP、S7 PUT/GET、SLMP、ADS 等任何现场/工业网络探测或控制 | 即使 IronPLC/OpenPLC 本身支持 Modbus 等，本项目也不将其暴露为外部扫描或现场写入能力；未来 OpenPLC 适配仅允许回环/容器内部受控实验通信且不得桥接到物理接口 |
 | 硬件程序下载 | 向真实 PLC、远程 I/O、嵌入式控制板、软 PLC 宿主机上的真实 I/O 设备烧录/下载程序或固件 | 本项目只调用虚拟运行时执行 `.iplc`/容器内程序；不能提供硬件传输层 |
 | 真实执行器写入 | 写入真实继电器、阀门、电机、机器人、安全 PLC 输出、物理 I/O 模块；强制真实物理输出 | 场景输入/输出仅存在于虚拟运行时的内存/模拟 I/O 映像中；不接真实硬件 I/O 驱动 |
 | 真实设备安全功能验证 | 用本工具输出作为安全 PLC/安全功能（急停、光幕、安全门、STO 等）的认证或放行证据 | 见 §3 认证边界 |
@@ -44,75 +44,76 @@
 
 ### 1.3 架构级强制措施
 
-为防止红线被无意突破，实现必须落实以下约束：
-
-1. **Adapter 白名单（`AdapterRegistry`）**：CLI/SDK/MCP 的 `runtime` 参数只能解析到显式注册的 adapter id（`ironplc`、`openplc`、`plcsim`、`codesys` stub）；禁止通过 `runtime=module.path` 等动态导入任意模块或任意网络地址。
-2. **无网络目标参数**：Scenario YAML v0.1 schema（`extra="forbid"`）不含 `host`、`ip`、`port`、`url`、`endpoint` 等字段；CLI 与 MCP 工具不接受真实目标地址参数；MCP 工具集只接受受管本地 scenario id/run id。
-3. **回环/容器边界**：任何后端通信只允许本机回环（`127.0.0.1` / `localhost`）或容器内部受控通道；不得绑定 `0.0.0.0` 对局域网暴露；不得在适配器外发起任意出站连接。
-4. **禁止真实 I/O 驱动**：OpenPLC/其他运行时适配不得启用会连接物理设备的硬件 I/O 驱动、现场总线主/从站；只允许纯模拟 I/O（内存映像/虚拟寄存器）。不得透传宿主机 `/dev`、串口、USB 或工业网卡到后端容器。
+1. **Adapter 白名单**：V0.1 的 `backends/__init__.py` 只允许 `_AVAILABLE_BACKENDS = ("ironplc",)`，`get_backend` 对未知 id 显式报错；CLI/SDK/MCP 的运行时参数只能解析到显式注册的 adapter id，禁止通过 `runtime=module.path` 等动态导入任意模块或任意网络地址。未来后端 id 必须先在代码与本文档中登记并评审。
+2. **无网络目标参数**：Scenario YAML v1.0 schema（`extra="forbid"`）不含 `host`、`ip`、`port`、`url`、`endpoint` 等字段；CLI 与 MCP 工具不接受真实目标地址参数；MCP 工具集只接受受管本地 scenario id、候选源码与 run/program 标识。`environment.supported_scan_intervals` 只约束扫描周期选择，不是目标地址参数。
+3. **进程/网络边界**：V0.1 仅通过本地子进程 `ironplcmcp` 的 stdio JSON-RPC 与 IronPLC 交互，不监听网络端口、不向宿主机外发送数据。未来任何外部后端只允许本机回环（`127.0.0.1`/`localhost`）或容器内部受控通道；不得绑定 `0.0.0.0`，不得在适配器外发起任意出站连接。
+4. **禁止真实 I/O 驱动**：任何适配不得启用会连接物理设备的硬件 I/O 驱动、现场总线主/从站；只允许纯模拟 I/O（内存映像/虚拟寄存器）。不得透传宿主机 `/dev`、串口、USB 或工业网卡到后端容器。
 5. **依赖与测试护栏**：
-   - 核心/接入层代码不得包含 Modbus 扫描、OPC-UA 客户端发现、网络扫描、SSH、固件下载、硬件烧录等依赖或工具；
-   - CI 安全测试包含静态检查（禁止新增网络扫描/套接字目标连接代码模式）与运行时测试（`run_scenario` 不产生非回环出站连接；MCP schema 无 host/url 参数；`.` 测试 `NotSupported` 对 stub 后端返回 `UNSUPPORTED`）；
-   - 文档模板（CLI `--help`、MCP tool description、HTML 报告 footer、README）必须包含“纯虚拟环境、不连接真实 PLC/现场总线”的边界声明。
+   - 受保护核心层（core、backends、verification、scenarios、trace、reports）不得导入 MCP SDK，也不得引入 Modbus/OPC-UA/网络扫描/SSH/固件下载等依赖或目标参数；CI 静态护栏强制检查（`.github/workflows/ci.yml`）；
+   - pytest 套件包含路径穿越、会话清理、源码大小、limits、UNSUPPORTED、CLI 目标参数负向、MCP 工具 schema、HTML 转义等测试；
+   - CI **尚未**运行操作系统级的非回环网络监控、容器逃逸测试或 cgroup 验证；这些是已记录的残余风险（见 §4），不得在发布说明中宣称已验证；
+   - CLI `--help`/`version`、MCP tool description、HTML 报告 footer、README 与包元数据必须包含边界声明（见 §3.3）。
+6. **依赖最小化**：运行期依赖见 `pyproject.toml` 与 `uv.lock`；`mcp>=2.0,<3` 仅用于 `mcp_server` 接入层，核心层保持协议无关。
 
 ---
 
 ## 2. 不可信 AI 生成代码执行隔离
 
-### 2.1 威胁模型（将候选程序视为不可信输入）
+### 2.1 威胁模型与已落地控制
 
-候选 IEC 61131-3 ST 程序由 AI Agent 或外部人员生成，**不可信**。不得信任其内容、注释、字符串、文件名、输出体积、执行时长或资源使用。威胁面至少包括：
+候选 IEC 61131-3 ST 程序由 AI Agent 或外部人员生成，**不可信**。不得信任其内容、注释、字符串、文件名、输出体积、执行时长或资源使用。下表区分**当前已落地控制**与残余缺口：
 
-| 威胁 | 候选行为/输入 | 必须的缓解 |
+| 威胁 | 当前控制（V0.1） | 残余缺口/说明 |
 |---|---|---|
-| 路径穿越/任意文件读取 | 源文件名或元数据携带 `../`、绝对路径、符号链接、Windows 盘符、`%2e%2e`、长路径、保留设备名（CON/NUL） | 逻辑文件名白名单 + 解析后必须在沙箱内；拒绝 `..`、绝对路径、分隔符、空字节；不跟随越界符号链接；沙箱外路径不可达 |
-| 沙箱逃逸/宿主访问 | 依赖构建脚本/资源路径/相对路径读取宿主凭据、环境变量、用户目录 | 独立临时沙箱（`mkdtemp`）；子进程 `cwd=sandbox`；环境变量白名单；不透传凭据/代理/SSH key；禁用或隔离宿主文件访问；清理沙箱 |
-| 无限循环/长时间运行 | 候选 ST 含死循环、巨大循环、等待外部输入、长定时器 | 最大模拟时长 + 最大扫描周期数（场景与 Engine 硬上限取 min）；子进程墙钟超时强制终止（含进程树 kill）；后端必须支持强制 kill；超时 → `ERROR` |
-| 运行时 trap/异常 | 除零、数组越界、字符串越界、整数溢出、看门狗超时 | 由后端捕获并转化为诊断；归属 `error.source=candidate`；不使测试框架崩溃 |
-| 资源耗尽/内存炸弹 | 大数组/字符串/递归/生成巨量变量、深度嵌套、大量编译单元 | 源文件大小上限、源文件数量上限、编译墙钟超时、后端内存/资源上限（如 Docker/cgroup 或 RLIMIT）、输出上限；Engine 硬上限 |
-| 输出/日志 Flood（413/磁盘耗尽） | 候选或编译器输出海量诊断/trace/日志 | `max_trace_bytes`、`max_adapter_output_bytes`、stdout/stderr 截断上限；超限终止并报 `limit_exceeded`；trace 不得截断后当完整 |
-| 非法编译产物/轨迹注入 | 候选内容包含伪造 JSONL、终端转义、HTML/JS、MCP 协议文本 | trace 由引擎按结构化字段生成并严格 schema 校验；报告 HTML 对所有不可信字符串转义；MCP 输出结构化 JSON，不直接拼终端控制序列/HTML；日志不写入原始 stdout 至 stdout wire |
-| 并发/会话串扰 | 多个 Session 共享缓存/临时目录/后端容器状态（RETAIN/PERSISTENT/force） | 每 Session 独立沙箱与运行标识；每 Session 前 `reset()` 或新容器/新进程；不共享可变全局；后端缓存（如 `container_id`）按 Session 隔离并 `container_drop`/close |
-| 供应链/依赖风险 | 被污染的第三方二进制/包 | 锁定版本/哈希；只从受信任源安装；不把 GPL/无许可代码混入；记录依赖清单 |
+| 路径穿越/任意文件读取 | 场景/用例/样本 ID 与文件名白名单；候选只通过受控源副本进入会话；见 `scenarios/schema.py`、`scenarios/validator.py`、`core/session.py` 与场景包；负向测试覆盖 `../`、绝对路径、盘符、保留设备名 | Python 进程内校验，不是内核级沙箱；符号链接竞态未做专用测试 |
+| 沙箱逃逸/宿主访问 | 每次运行独立临时目录与运行标识；候选以复制方式落盘于会话内；子进程工作目录在会话内；结束后清理；子进程环境由适配层构造，不注入测试凭据 | 子进程仍以同一用户运行，可访问该用户可读的宿主文件；这是本地单用户工具的已知限制；不使用 OS 容器/虚拟机隔离 IronPLC 进程 |
+| 无限循环/长时间运行 | `ExecutionLimits` 硬上限 1,000 扫描、60,000 ms 仿真时长、15.0 s 墙钟超时；引擎与 MCP 客户端在超时后终止调用；超时记为 `TIMEOUT`→`ERROR`；超出扫描/时长上限的能力协商返回 `UNSUPPORTED` | 候选代码仍在 IronPLC 进程内执行；极端内存耗尽可能先于墙钟超时导致子进程被杀，需由部署层资源限制兜底 |
+| 运行时 trap/异常 | 后端把编译/运行诊断转为结构化 `Diagnostic` 与 `BackendExecutionResult`；框架不因候选错误崩溃；结果映射为 `ERROR`/`UNSUPPORTED`/`REJECTED` | 依赖 IronPLC 自身健壮性；上游缺陷按第三方问题跟踪 |
+| 资源耗尽/内存炸弹 | 源码 ≤256 KiB；trace ≤1,000 行、8 MiB；变量 ≤64；仿真时长/扫描/墙钟硬上限；工具返回对 trace 行数与错误文本有界 | V0.1 不设置 cgroup/RLIMIT 级内存上限；大数组/字符串在编译/执行中的内存占用由 IronPLC 进程与部署环境约束 |
+| 输出/日志 Flood | `TraceRecorder` 按字节累计并在超限时抛 `TraceLimitExceeded`；MCP 工具返回限制 trace 行数并截断错误文本；HTML/JSON 报告有界；不把截断的 trace 当作完整证据通过 | 未实现独立的 2 MiB 适配器 stdout/stderr 捕获上限；依赖 MCP 客户端与进程行为 |
+| 非法编译产物/轨迹注入 | trace 由引擎按结构化字段生成并 schema 校验；JSON 输出结构化；HTML 对所有不可信字符串转义且自包含；报告无外部资源/脚本 | 控制台与诊断可能回显受控长度的候选文本，使用方须视为不可信数据（见 SECURITY.md） |
+| 并发/会话串扰 | 每次运行独立会话、每用例 `backend.reset()`、每次运行 `close()` 释放 MCP 子进程与临时目录；不共享跨运行可变全局状态 | 未宣称并发多租户安全；MCP stdio 为单操作者本地进程 |
+| 供应链/依赖风险 | `uv.lock` 锁定依赖；IronPLC v0.241.0 固定版本；Docker/CI 校验发布资产（Linux SHA-256、Windows SHA-512）；CI 静态护栏禁止新增网络/PLC 依赖 | GitHub Actions 仍按 tag 引用（未按 commit SHA pin），可重复性风险记录于 SECURITY.md |
 
-### 2.2 沙箱与资源上限（强制实现要求）
+### 2.2 沙箱与资源上限（实现值）
 
-每个 `Session` 必须满足（对应 `docs/architecture.md` §7.3）：
+以下数值与 `src/plc_fat_gym/core/session.py` 的 `ExecutionLimits`、`src/plc_fat_gym/backends/ironplc.py` 的能力上限一致：
 
-| 控制项 | 要求 | 默认/硬上限（建议） |
-|---|---|---|
-| 独立临时目录 | `tempfile.mkdtemp(prefix="plc-fat-gym-", dir=<tmp_root>)`；每次运行唯一；仅当前用户可访问（权限收紧）；结束（成功/失败/取消）后 finally 删除 | 用系统临时根或 `EngineConfig.tmp_root`；禁止在仓库工作区落盘运行态 |
-| 路径规范化与穿越防护 | 对所有来自场景/候选/API 的路径做 `Path.resolve()`；必须 `is_relative_to(sandbox_root)`；拒绝 `..`、绝对路径、符号链接越界；逻辑文件名只允许 ASCII `[A-Za-z0-9_.-]` 且不以 `.` 开头，长度≤256；拒绝保留设备名/NUL；候选内容只通过内存/受控写入沙箱（只读副本） | 任何越界 → `SandboxViolationError` → `ERROR(infrastructure/harness)`；不重试、不降级 |
-| 最大模拟时长 | 由场景 `timing.max_scans × timing.scan_period_ms` 计算；向后端 `execute` 传入；Engine 硬上限 `hard_max_sim_ms` 限制；不可被场景放大 | 场景 ≤ `max_scans`；Engine 硬上限覆盖（如 60,000 ms / 10000 scans 参考，具体由 EngineConfig 固定并文档化） |
-| 最大扫描周期数 | 场景 `timing.max_scans` 为正整数且不得超过 `Capabilities.max_scans` 与 Engine 硬上限；Engine 校验 trace 恰好 `max_scans` 条（或按明确终止条件） | 硬上限由 `EngineConfig.hard_max_scans` 统一约束；场景只能收紧 |
-| 墙钟超时强杀 | `execute` 调用在子进程/后端客户端外层有 `limits.wall_clock_s` 超时（取场景值与 Engine 硬上限 min）；超时必须**强制终止**后端进程树（非仅中断线程），回收资源并记录 `timeout` | 缺省 30 s；硬上限如 120 s；可配置但发布默认不可关闭 |
-| 输出轨迹大小上限 | `TraceRecorder` 逐行累加字节数；超过 `limits.max_trace_bytes` 立即抛 `TraceLimitExceeded` 并请求终止后端；不得继续写入/截断; | 缺省 8 MiB；超限 → `ERROR`/`limit_exceeded` |
-| 适配器输出/日志上限 | MCP/子进程 stdout/stderr 读取有字节上限；超过截断/杀进程；日志写 stderr/文件而非核心 stdout | 缺省 2 MiB；诊断列表条目数与单条长度亦设上限 |
-| 文件访问隔离 | 候选只读源副本；子进程工作目录沙箱；环境变量最小白名单（PATH/TMPDIR 等不可含凭据）；不挂载宿主目录；后端若需缓存（IronPLC container LRU）仅在会话生命周期内并由 `close`/`container_drop` 清理 | 无宿主敏感目录读写；无网络（除必需回环后端） |
-| 清理与孤儿进程 | `finally` 中 `adapter.close()`：断开 MCP client、杀子进程树、`container_drop`、删除沙箱；超时/异常路径也执行；残留进程/临时目录检测测试 | 安全测试必须覆盖超时/异常后的清理验证 |
-| 访问审计 | `run.json` 记录 `run_id`、scenario/program 哈希、sandbox 使用（仅相对标识）、limits 实际生效值、终止原因；不记录宿主敏感路径/凭据 | 默认不保留候选源码副本在沙箱外 |
+| 控制项 | 实现/要求 |
+|---|---|
+| 独立临时目录 | 每次运行由 `tempfile.mkdtemp(prefix="plc-fat-gym-", ...)` 创建独立会话目录，并在 finally 清理；运行态临时文件不写入仓库工作区。持久化证据只写入显式 artifacts 目录（默认 `./artifacts`） |
+| 路径规范化与穿越防护 | 逻辑文件名限安全单层名；解析后必须位于会话根内（`Path.resolve()` + 包含校验）；越界抛 `SandboxViolationError` 并记为受控错误；拒绝绝对路径、盘符、控制字符、保留设备名 |
+| 最大仿真时长 | 场景 `environment.scan_interval_ms`（1–10000）与 `environment.duration_ms`（1–60000）；`ExecutionLimits.hard_max_duration_ms = 60000`；候选用例不得超出场景/引擎上限 |
+| 最大扫描周期数 | 场景 `environment.max_scans ≤ 1000`（缺省 `min(1000, max(1, duration_ms // scan_interval_ms))`）；`ExecutionLimits.hard_max_scans = 1000`；IronPLC MCP 上限 1,000 trace samples；超出扫描/时长上限的用例返回 `UNSUPPORTED` |
+| 扫描周期选择 | 优先级：显式 API/CLI 参数 > 用例 `scan_interval_ms` > 场景 `environment.scan_interval_ms`；若场景声明 `supported_scan_intervals` 非空，显式周期必须属于该列表，否则明确报错并以非零状态退出，绝不静默重解释为 `REJECTED` |
+| 墙钟超时强杀 | `ExecutionLimits.wall_clock_timeout_s = 15.0`（可配置，>0 且 ≤120 s）；`ExecutionRequest.timeout_seconds` 默认 15.0；超时终止后端调用/子进程并记 `TIMEOUT`；IronPLC 服务端另有 5,000 ms 墙钟上限 |
+| 输出轨迹大小上限 | `ExecutionLimits.max_trace_bytes = 8 MiB`；`TraceRecorder` 逐行累计，超限抛 `TraceLimitExceeded` 并按错误/限流结果处理；不得截断后当完整证据 |
+| 适配器/工具输出 | MCP 工具限制单次返回的 trace 行数（默认/上限见 `mcp_server/tools.py`）并截断错误文本；诊断列表与单条消息有长度边界（最长错误文本 600 字符）；不实现独立 stdout 字节上限 |
+| 文件访问隔离 | 候选以只读源副本进入会话；子进程 cwd 在会话内；不挂载宿主目录；不接入真实 I/O；会话结束由 `close()` 释放 |
+| 清理与孤儿进程 | 成功/失败/取消后都在 finally 调用后端 `close()` 与临时目录清理；IronPLC 子进程由 MCP 客户端关闭；清理测试见 `tests/unit/test_core_and_verification.py` |
+| 访问审计 | 运行产物 `artifacts/<run_id>/result.json` 记录 run_id、场景/候选 SHA-256 指纹、逐用例结果与终止原因/诊断；不记录宿主敏感路径或凭据；证据内容可被 MCP 工具读取 |
 
 ### 2.3 编译/执行环境（后端）安全要求
 
-- **IronPLC（V0.1）**：通过外部子进程/`ironplcmcp` stdio 调用；无网络监听；工作区只放候选与测试台源文件；固定可执行文件路径（`.tools`/安装包）；`container_drop` 释放缓存；子进程硬超时；MCP 日志不污染 stdout；**不向宿主机外发送数据**。
-- **OpenPLC（V0.2）**：必须运行在隔离容器/专用外部进程；仅暴露回环端口；不得映射真实工业接口/USB/串口/现场总线设备；镜像内 GPL 二进制遵守许可；容器资源上限与墙钟强杀；不得允许容器访问宿主文件系统（除只读工作目录/必要卷）；默认不启用网络桥接对外服务；禁用硬件 I/O 驱动。
-- **通用**：后端被视为受信任软件（需版本锁定/哈希校验），但候选程序始终是不可信数据；即便编译器/运行时本身存在漏洞，沙箱与进程/容器隔离限制爆炸半径；后端崩溃不得导致测试框架崩溃或泄漏资源。
-- **MCP/CLI 输出消毒**：MCP 结果不包含未消毒终端控制序列/未转义 HTML；HTML 报告使用严格转义（`html.escape`）；日志/异常消息中的候选文本截断并有界。
+- **IronPLC（V0.1，当前唯一后端）**：通过本地子进程 `ironplcmcp` stdio 调用；无网络监听；适配器把候选与生成的确定性激励测试台写入会话目录；工具链由 `PLC_FAT_GYM_IRONPLC_DIR`、`.tools/ironplc` 或 `PATH` 固定位置解析；`close()` 释放 MCP 会话与子进程；MCP 日志不污染 stdout；**不向宿主机外发送数据**。
+- **未来 OpenPLC 等外部后端**：必须运行在隔离容器/专用外部进程；仅暴露回环端口；不得映射真实工业接口/USB/串口/现场总线设备；镜像内 GPL 二进制遵守许可；容器资源上限与墙钟强杀；不得允许容器访问宿主文件系统（除只读工作目录/必要卷）；禁用硬件 I/O 驱动。V0.1 未实现此类后端。
+- **通用**：后端被视为受信任软件（需版本锁定/哈希校验），但候选程序始终是不可信数据；后端崩溃不得导致测试框架无界崩溃或泄漏资源。
+- **输出消毒**：MCP/CLI 的结构化结果与 JSON 报告是机器格式；HTML 报告对所有候选/诊断文本使用 `html.escape`；日志与异常消息中的候选文本有界截断。诊断可能回显候选文本，跨系统渲染时须按不可信数据处理。
 
-### 2.4 安全验证要求（必须测试）
+### 2.4 安全验证要求（发布前负向清单）
 
-必须包含自动化测试（至少以下负向用例）：
+以下为必须覆盖的负向验证项；**本清单是发布要求，不等于全部已自动化通过**。当前覆盖与残余缺口见 §4：
 
-1. 路径穿越：ProgramSource name 为 `../x.st`、`/etc/passwd`、`C:\x`、`..\\x`、`NUL`、`CON`、超长/含 NUL/非 ASCII 控制字符 → 被拒绝（`SandboxViolationError`/校验错误），沙箱外文件未被读取/写入；
-2. 符号链接越界：sandbox 内 symlink 指向宿主文件 → 拒绝；`resolve()` 后校验；
-3. 墙钟超时：后端模拟超时/挂起 → 进程树被杀、返回 `ERROR(infrastructure/timeout)`、临时目录清理；
-4. Trace 超限：注入超量 trace → 停止并报 `limit_exceeded`，无截断伪装 PASS；
-5. 超长扫描/模拟时间：超过 `EngineConfig.hard_max_scans` 的场景 → 校验/协商拒绝；
-6. 无真实网络：运行一个场景时断言不存在非回环持久出站连接；MCP/CLI schema 不含 host/url/ip 参数；
-7. 清理：异常/取消后进程无残留、sandbox 目录已删除；IronPLC `container_drop`/close 行为可观测；
-8. 后端能力缺失：stub（PLCSIM/Codesys）返回 `UNSUPPORTED`，不产生运行副作用；
-9. 日志注入：候选/诊断包含 `\x1b` 终端转义、HTML `<script>` → 报告/输出转义、不会执行；
-10. 环境变量：子进程环境中不含测试注入的伪凭据（白名单验证）。
+1. 路径穿越：程序/场景 ID 为 `../x.st`、`/etc/passwd`、`C:\x`、`..\\x`、`NUL`、`CON`、超长/含 NUL/控制字符 → 被拒绝，沙箱外文件未被读取/写入；
+2. 符号链接越界：会话内 symlink 指向宿主文件 → 拒绝；
+3. 墙钟超时：后端挂起/超时 → 调用被终止、返回受控错误、临时目录清理；
+4. Trace 超限：超量 trace → 停止并报限流/错误，无截断伪装 PASS；
+5. 超长扫描/模拟时间：超过 `ExecutionLimits.hard_max_scans` / `hard_max_duration_ms` → 校验/协商拒绝或 `UNSUPPORTED`；
+6. 无真实网络：MCP/CLI schema 不含 host/url/ip/port 目标参数；IronPLC 仅本地 stdio，不建立监听；
+7. 清理：异常/取消后进程无残留、会话目录已删除；
+8. 能力缺失：不支持的能力/后端必须返回 `UNSUPPORTED`，不产生伪造结果（V0.1 无 stub 后端）；
+9. 日志注入：候选/诊断含 `\x1b` 终端转义、HTML `<script>` → 报告/HTML 输出转义、不会执行；
+10. 环境变量/凭据：子进程环境中不注入测试伪凭据或宿主秘密变量。
 
 ---
 
@@ -145,33 +146,35 @@ English version (for README / MCP tool descriptions / HTML footer):
 
 以下位置必须包含或链接本免责声明（不可仅在仓库深处）：
 
-1. 仓库 `README.md`（显著位置、独立“Safety & Certification Boundary”章节）；
+1. 仓库 `README.md`（显著位置、独立 “Safety & Certification Boundary” 章节）与 `README.zh-CN.md` 对应章节；
 2. CLI `plc-fat-gym --help` 尾部、`plc-fat-gym version` 输出；
-3. MCP Server tool descriptions 或 `get_safety_boundaries` tool（每个可能产生验收结论的 tool description 尾部提示）；
-4. HTML 验收报告 footer（含链接到 `docs/safety-boundaries.md`）；
-5. Python 包文档首页/`__init__` docstring；发布 PyPI 元数据描述；
+3. MCP Server 每个工具 description 尾部的缩写边界声明（`SAFETY_NOTE`）；
+4. HTML 验收/质量报告 footer（内嵌完整边界声明并注明 `docs/safety-boundaries.md`；报告保持自包含，不依赖外部链接）；
+5. Python 包 `__init__` docstring；PyPI 元数据描述（`pyproject.toml` description/README）；
 6. `docs/safety-boundaries.md`（本文件）。
 
 ### 3.4 对使用者的边界提示（非安全担保）
 
-- 验收结论（PASS/FAIL/ERROR/UNSUPPORTED/INCONCLUSIVE）仅代表把候选程序在**指定虚拟运行时版本/方言选项/场景时间线**下执行并按**确定性断言**求值得到的软件行为证据；
-- `PASS` 不代表程序在真实设备、不同编译器版本、其他 IEC 61131-3 方言、不同扫描周期/调度环境或安全相关场景中正确；
+- 验收结论（`ACCEPTED`/`REJECTED`/`ERROR`/`UNSUPPORTED`/`INCONCLUSIVE`；用例级 `PASS`/`FAIL`/`ERROR`/`UNSUPPORTED`/`INCONCLUSIVE`）仅代表把候选程序在**指定虚拟运行时版本/方言选项/场景时间线**下执行并按**确定性断言**求值得到的软件行为证据；
+- `PASS`/`ACCEPTED` 不代表程序在真实设备、不同编译器版本、其他 IEC 61131-3 方言、不同扫描周期/调度环境或安全相关场景中正确；
 - 场景库与缺陷语料需人工审签；AI 生成的期望值/断言不是安全担保（参考 `docs/research.md` 中 conformance traces 的 provenance 教训）；
 - 若用户将本工具用于真实设备或受监管场景，该用途与后果完全超出本工具的设计与认证边界。
 
 ---
 
-## 4. 与架构/实现的映射（控制清单）
+## 4. 与实现的映射（证据与缺口）
 
-| 安全条款 | 架构落点（`docs/architecture.md`） | 待实现/测试证据（需 2 号及后续成员补齐） |
+| 安全条款 | 实现落点 | 现有证据 / 残余缺口 |
 |---|---|---|
-| 纯虚拟后端 allowlist / 无 host 参数 | §6.1 AdapterRegistry；§8.1–8.3 SDK/CLI/MCP | registry 单元测试；CLI/MCP schema 无 host/url 测试；安全测试 #6 |
-| 防路径穿越、独立沙箱 | §7.1、§7.3；`core/sandbox.py` | 安全测试 #1/#2/#7；沙箱单元测试 |
-| 模拟时长/扫描数/墙钟超时/输出上限 | §3.2 `Limits`、§7.3、§6.1 ExecuteRequest/ExecutionResult | 安全测试 #3/#4/#5；Engine 硬上限测试 |
-| 能力协商（不伪造支持） | §6.2 negotiate、§6.4 stubs | 安全测试 #8；UNSUPPORTED 合同测试 |
-| 输出消毒/HTML 转义/日志隔离 | §3.5、§8.3、§9 | 安全测试 #9；MCP schema/结果测试 |
-| 免责声明位置 | §3.5 报告、§8 CLI、§8.3 MCP；本文件 §3 | README/CLI/报告快照测试；MCP tool description 断言 |
-| GPL/无许可隔离 | `docs/research.md` §5；架构 §6.3–6.4 | 依赖/许可证审计；OpenPLC 外部进程边界测试 |
+| 纯虚拟后端 allowlist / 无目标参数 | `src/plc_fat_gym/backends/__init__.py`（`_AVAILABLE_BACKENDS = ("ironplc",)`，未知 id 抛错）；`backends/ironplc.py` 仅本地 stdio；`cli.py`、`mcp_server/` 的 schema | `tests/unit/test_core_and_verification.py`（registry/schema）；`tests/unit/test_reports_and_cli.py`（CLI 无 `--host/--ip/--port/--url/--endpoint` 负向）；`tests/unit/test_mcp_tools_service.py`、`tests/integration/test_mcp_protocol.py`；未做 OS 级网络监控 |
+| 防路径穿越、独立会话 | `scenarios/schema.py`、`scenarios/validator.py`、`scenarios/loader.py`；`core/session.py` | `tests/unit/test_core_and_verification.py` 覆盖穿越、绝对路径、源码大小、会话清理；无符号链接竞态/内核级逃逸测试 |
+| 仿真时长/扫描数/墙钟/输出上限 | `core/session.py`（`ExecutionLimits`）、`core/engine.py`、`trace/recorder.py`、`backends/ironplc.py` | `tests/unit/test_core_and_verification.py`、`tests/unit/test_properties.py`、`tests/integration/test_ironplc_backend.py`；无 cgroup/RLIMIT 测试 |
+| 能力协商（不伪造支持） | `backends/capabilities.py`、`backends/ironplc.py`（`supports_interactive_step_ipc=false` 等）；V0.1 无 stub 后端 | `tests/integration/test_ironplc_backend.py`；`tests/integration/test_review_test_fixes.py`（review 修复回归）；未来后端的 stub 合同尚未定义 |
+| 输出消毒/HTML 转义/自包含报告 | `reports/html_report.py`、`reports/json_report.py`、`mcp_server/tools.py` | `tests/unit/test_reports_and_cli.py` 检查无 `<script>`/外链、转义与控制字符；MCP 结果字段由 `test_mcp_tools_service.py` 覆盖 |
+| 免责声明位置 | README（独立 Safety 章节）、CLI help/version、MCP `SAFETY_NOTE`、HTML footer、`__init__` docstring、`pyproject.toml` description、本文件 | 发布前须以实际命令与产物复核（`plc-fat-gym --help`、`version`、`run --html`、MCP tool descriptions）；`tests/unit/test_reports_and_cli.py` 覆盖 HTML/CLI 的部分断言 |
+| 扫描周期边界 | `scenarios/schema.py`（`supported_scan_intervals`）、`core/engine.py`、`cli.py` | 场景声明与 run/quality 拒绝逻辑由 `tests/integration/test_review_test_fixes.py` 等回归覆盖；该字段语义见 `docs/scenario-format.md` |
+| GPL/无许可隔离 | `docs/research.md` §5、`LICENSE`；无 GPL 依赖；未来 GPL 后端仅外部进程 | 依赖/许可证审计为静态比对，未进行法律意见审查 |
+| 隔离增强缺口 | — | 未做 OS 级网络监控、容器/VM 级隔离、内存 cgroup、Windows 非 ASCII 路径竞态实测；审查环境无 Docker，镜像构建与运行待在具备 Docker 的宿主机/CI 验证 |
 
 ---
 
@@ -179,9 +182,9 @@ English version (for README / MCP tool descriptions / HTML footer):
 
 - 发现实现/依赖/文档突破本规范红线：立即标记为 **release blocker**，不得发布；移除违规代码/接口/依赖；
 - 任何新增外部连接能力（包括未来 V0.2 OpenPLC 对接）必须先在 `docs/safety-boundaries.md` 重新评审并更新架构文档与测试，再进入实现；
-- 安全测试（§2.4）必须在 CI 中运行；未通过则不得打发布 tag；
+- 现有 CI 静态护栏与 pytest 必须通过；§2.4 中尚未自动化的项必须在发布说明中明确标注为残余风险，不得宣称已验证；需要新增自动化后再进入实现/发布；
 - 本规范与 `docs/research.md`（许可证约束）、`docs/architecture.md`（接口契约）冲突时，以更严格的安全/许可证约束为准，并同步修订文档。
 
 ---
 
-*本文件是 PLC-FAT-Gym V0.1 安全边界的强制基线；所有接入层、适配层、测试与文档必须遵循。*
+*本文件是 PLC-FAT-Gym V0.1.0 安全边界的发布基线；所有接入层、适配层、测试与文档必须遵循。*

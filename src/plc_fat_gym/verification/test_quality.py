@@ -47,6 +47,8 @@ class DefectEvaluationItem(BaseModel):
     detected: bool
     outcome: AcceptanceOutcome
     failing_test_cases: list[str] = Field(default_factory=list)
+    observed_case_ids: list[str] = Field(default_factory=list)
+    declaration_matches_observation: bool = True
     first_failure: AssertionFailure | None = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
 
@@ -132,23 +134,27 @@ class TestQualityEngine:
                 backend_version = report.backend_version or backend_version
 
             declared_category = DefectCategory(defect.category)
+            observed_case_ids = [result.test_case_id for result in report.test_results]
 
             if not report.compilation_passed:
                 observed_category = DefectCategory.COMPILE_ERROR
                 detected = False
-            elif declared_category == DefectCategory.EQUIVALENT_MUTANT:
-                observed_category = DefectCategory.EQUIVALENT_MUTANT
-                detected = False
-            elif report.outcome in (
-                AcceptanceOutcome.ERROR,
-                AcceptanceOutcome.UNSUPPORTED,
-                AcceptanceOutcome.INCONCLUSIVE,
-            ):
-                observed_category = DefectCategory.INCONCLUSIVE
+            elif report.outcome == AcceptanceOutcome.REJECTED:
+                # Observation beats declaration: a sample declared equivalent
+                # that is rejected by the suite was in fact detected.
+                observed_category = DefectCategory.VALID_NON_EQUIVALENT
+                detected = True
+            elif report.outcome == AcceptanceOutcome.ACCEPTED:
+                if declared_category == DefectCategory.EQUIVALENT_MUTANT:
+                    # The suite ran the candidate and observed PASS on every
+                    # case; the declared equivalences is corroborated.
+                    observed_category = DefectCategory.EQUIVALENT_MUTANT
+                else:
+                    observed_category = DefectCategory.VALID_NON_EQUIVALENT
                 detected = False
             else:
-                observed_category = DefectCategory.VALID_NON_EQUIVALENT
-                detected = report.outcome == AcceptanceOutcome.REJECTED
+                observed_category = DefectCategory.INCONCLUSIVE
+                detected = False
 
             failing_test_cases = [
                 result.test_case_id
@@ -175,13 +181,17 @@ class TestQualityEngine:
                     detected=detected,
                     outcome=report.outcome,
                     failing_test_cases=failing_test_cases,
+                    observed_case_ids=observed_case_ids,
+                    declaration_matches_observation=(declared_category == observed_category),
                     first_failure=report.first_failure,
                     diagnostics=diagnostics,
                 )
             )
 
         if not backend_version:
-            backend_version = self._probe_backend_version(engine, backend_name)
+            backend_version = TestQualityEngine._probe_backend_version(
+                engine, backend_name
+            )
 
         valid_items = [
             item

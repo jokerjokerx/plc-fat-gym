@@ -39,10 +39,12 @@ END_VAR
             State := 1;
         END_IF;
 
-        IF Stop AND ((State = 1) OR (State = 2)) THEN
-            State := 0;
-        ELSIF Stop AND (State = 3) THEN
-            State := 4;
+        IF Stop AND ((State = 1) OR (State = 2) OR (State = 3)) THEN
+            IF State = 1 THEN
+                State := 5;
+            ELSE
+                State := 4;
+            END_IF;
         END_IF;
     END_IF;
 

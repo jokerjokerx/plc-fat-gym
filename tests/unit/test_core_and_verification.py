@@ -301,10 +301,14 @@ def make_spec() -> ScenarioSpec:
     return ScenarioValidator.validate_scenario(scenario_data())
 
 
-def make_tests_data(steps: list[dict[str, Any]], case_id: str = "tc01_latch") -> dict[str, Any]:
+def make_tests_data(
+    steps: list[dict[str, Any]],
+    case_id: str = "tc01_latch",
+    scenario_id: str = "lamp_latch",
+) -> dict[str, Any]:
     return {
         "schema_version": "1.0",
-        "scenario_id": "lamp_latch",
+        "scenario_id": scenario_id,
         "test_cases": [
             {
                 "id": case_id,
@@ -951,7 +955,7 @@ def test_assertion_engine_missing_trace_row_is_error_not_pass():
 def test_assertion_engine_nonfinite_float_output_is_error(bad_value: float):
     spec = float_spec()
     suite = ScenarioValidator.validate_tests(
-        make_tests_data([{"scan": 0, "expect": {"Level": 1.0}}]), spec
+        make_tests_data([{"scan": 0, "expect": {"Level": 1.0}}], scenario_id=spec.id), spec
     )
     rows = [trace_row(0, {"Level": bad_value})]
     result = AssertionEngine.evaluate_case(spec, suite.test_cases[0], exec_result(rows))
@@ -1017,7 +1021,9 @@ def test_assertion_engine_tolerance_precedence_and_recording():
         {"scan": 2, "expect": {"Ratio": 1.0}, "tolerance": {"Ratio": 0.001}},
         {"scan": 3, "expect": {"Ratio": 1.0}},
     ]
-    suite = ScenarioValidator.validate_tests(make_tests_data(steps), spec)
+    suite = ScenarioValidator.validate_tests(
+        make_tests_data(steps, scenario_id=spec.id), spec
+    )
     rows = [
         trace_row(0, {"Level": 1.005}),  # scalar step tolerance 0.001 -> fail
         trace_row(1, {"Level": 1.03}),   # falls back to output tolerance 0.05 -> pass

@@ -4,6 +4,7 @@
 
 [English](README.md) · [系统架构](docs/architecture.md) · [场景格式](docs/scenario-format.md) · [MCP 工具](docs/mcp-tools.md) · [安全边界](docs/safety-boundaries.md)
 
+[![CI](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)
 ![IronPLC v0.241.0](https://img.shields.io/badge/IronPLC-v0.241.0-6f42c1.svg)
@@ -92,7 +93,7 @@ flowchart TB
 - **开放、版本化 YAML 工业案例。** 每个案例目录包含 `scenario.yaml`、`tests.yaml`、可选 `reference.st` 与 `defective_examples/manifest.yaml`。未知字段与重复键都会被拒绝；Pydantic v2 模型与导出的 JSON Schema（`scenario schema v1.0`）构成双层校验。
 - **五态确定性验收。** 断言只基于冻结输入与扫描周期末输出，由纯确定性逻辑求值，不调用 LLM。编译通过只代表可以进入运行，绝不等于功能验收通过。
 - **可复现证据链。** 每次运行输出逐用例与合并 JSONL 轨迹、规范化 SHA-256 指纹、`result.json` 以及可选独立 HTML 报告；支持轨迹重放、差异对比、运行间回归对比。
-- **双向测试质量评估。** `TestQualityEngine` 运行参考实现与全部人工审核缺陷样本，分类实际观测结果，并以 `Detection Rate = Detected / Valid_Non_Equivalent` 计算检出率；编译失败、等价变异、不可判定样本单独列出，不混入分母。
+- **观测优先的测试质量评估。** `TestQualityEngine` 运行参考实现与全部人工审核缺陷样本，先按实际观测结局分类，再参考声明类别，并以 `Detection Rate = Detected / Valid_Non_Equivalent` 计算检出率；编译失败、等价变异、不可判定样本单独列出，不混入分母。
 
 ### 五态验收语义
 
@@ -112,9 +113,13 @@ Detection Rate = Detected_Valid_Non_Equivalent / Valid_Non_Equivalent
 
 `compile_error`、`equivalent_mutant`、`inconclusive` 三类单独展示，既不进入分子，也不进入分母。若不存在有效非等价样本，检出率输出 `null` 而非 `0.0`。
 
+观测优先于声明清单：编译失败一律记为 `compile_error`（不论声明类别）；`REJECTED` 一律记为已检出的 `valid_non_equivalent`（即使声明为 `equivalent_mutant` 或 `compile_error`）；`ACCEPTED` 且声明为 `equivalent_mutant` 的样本维持 `equivalent_mutant`（全部通过用例即等价证据）；其他 `ACCEPTED` 样本记为漏检的 `valid_non_equivalent`。逐样本条目包含 `observed_case_ids` 与 `declaration_matches_observation`。
+
 ## 已实现的工业案例库
 
 5 个案例均声明 `simulation_only: true`，默认使用 `iec61131-3-ed2` 方言并在 IronPLC v0.241.0 上实测运行。
+
+扫描周期支持范围按场景声明在 `environment.supported_scan_intervals`：`traffic_light_003`、`multi_conveyor_005`、`conveyor_sorting_001` 固定为 `[10]` ms，`motor_start_stop_001` 与 `auto_counter_004` 接受任意合法周期（1–10000 ms）。请求不在列表内的周期会在执行前被拒绝（CLI 退出码 2）。
 
 | 场景 ID | 名称 / Title | 类别 | 难度 | 用例数 | 缺陷样本数 |
 |---|---|---|---|---:|---:|
@@ -125,7 +130,7 @@ Detection Rate = Detected_Valid_Non_Equivalent / Valid_Non_Equivalent
 | `conveyor_sorting_001` | 自动化分拣传送带综合控制 | `sorting` | advanced | 7 | 6 |
 | **合计** | | | | **40** | **26** |
 
-`conveyor_sorting_001` 是旗舰闭环案例：缺陷候选程序 `missing_sensor_fault_handler.st` 仅通过 6/7 个用例（`REJECTED`），修复后的 `reference.st` 通过 7/7（`ACCEPTED`）。
+`conveyor_sorting_001` 是旗舰闭环案例：缺陷候选程序 `missing_sensor_fault_handler.st` 仅通过 5/7 个用例（`REJECTED`），修复后的 `reference.st` 通过 7/7（`ACCEPTED`）。`tc05_sensor_fault_alarm` 与 `tc06_fault_recovery` 均在 scan 5 捕获该传感器故障。
 
 ## 快速上手
 
@@ -157,12 +162,25 @@ export PLC_FAT_GYM_IRONPLC_DIR="$PWD/.tools/ironplc"
 New-Item -ItemType Directory -Force -Path .tools/ironplc/downloads | Out-Null
 curl.exe -fsSL -o .tools/ironplc/downloads/ironplcc-x86_64-windows.exe `
   "https://github.com/ironplc/ironplc/releases/download/v0.241.0/ironplcc-x86_64-windows.exe"
+$expectedSha512 = "018A77942AA4975E07164B18B44F50505EBDC8BB6EEBEB0F78EF9339B69EAADB46B993E10367EA32284908D275E8EB48A9AEFFB5263551957191D154DF0190DD"
+$actual = (Get-FileHash .tools/ironplc/downloads/ironplcc-x86_64-windows.exe -Algorithm SHA512).Hash
+if ($actual -ne $expectedSha512) { throw "IronPLC Windows asset SHA-512 mismatch: $actual" }
 $installDir = Join-Path (Get-Location) ".tools\ironplc"
 Start-Process -FilePath (Resolve-Path .tools/ironplc/downloads/ironplcc-x86_64-windows.exe) `
   -ArgumentList "/S /D=$installDir" -Wait
 ```
 
-Windows 资产是 NSIS 安装器，静默安装无需管理员权限；不要不带 `/S` 直接运行，否则会弹出 GUI 安装向导。
+Windows 资产是 NSIS 安装器，静默安装无需管理员权限；不要不带 `/S` 直接运行，否则会弹出 GUI 安装向导。该资产对应的 Release `.sha256` 文件实际给出 SHA-512 摘要（128 位十六进制）；以上脚本固定该摘要并在不匹配时中止。
+
+### 从构建好的 wheel 安装
+
+```bash
+uv build
+uv pip install dist/plc_fat_gym-0.1.0-py3-none-any.whl
+plc-fat-gym scenarios
+```
+
+wheel 将 5 个场景、3 个 JSON Schema 与文档打包到 `plc_fat_gym/_data/`，因此在源码 checkout 之外安装后仍可列出 5 个场景 / 40 个用例 / 26 个缺陷样本。IronPLC 仍是外部工具链，按上文顺序发现。运行期 MCP Python SDK 依赖为 `mcp>=2.0,<3`（`uv.lock` 锁定 2.3.0）；服务端使用 v2 的 `MCPServer` API。
 
 ### 运行最小闭环 Demo
 
@@ -185,9 +203,9 @@ Backend : real ironplc 0.241.0 (iec61131-3-ed2)
   [PASS] tc03_material_sorting
   [PASS] tc04_material_counting
   [FAIL] tc05_sensor_fault_alarm  <- scan 5: Conveyor expected False, got True
-  [PASS] tc06_fault_recovery
+  [FAIL] tc06_fault_recovery  <- scan 5: Conveyor expected False, got True
   [PASS] tc07_repeated_start
-6/7 PASS
+5/7 PASS
 Result: REJECTED
 First failure: tc05_sensor_fault_alarm @ scan 5: Conveyor expected False, got True
 
@@ -232,7 +250,7 @@ uv run plc-fat-gym backends
 uv run plc-fat-gym validate scenarios/conveyor_sorting_001/reference.st --scenario conveyor_sorting_001
 uv run plc-fat-gym compile scenarios/conveyor_sorting_001/reference.st --scenario conveyor_sorting_001
 
-# 缺陷候选：6/7 PASS，Result: REJECTED，返回非零退出码
+# 缺陷候选：5/7 PASS，Result: REJECTED，返回非零退出码
 uv run plc-fat-gym run conveyor_sorting_001 \
   scenarios/conveyor_sorting_001/defective_examples/missing_sensor_fault_handler.st
 
@@ -246,7 +264,7 @@ uv run plc-fat-gym report <run_id> --format both
 uv run plc-fat-gym mcp-serve
 ```
 
-持久化运行结果位于 `artifacts/<run_id>/`，包含 `result.json`、合并的 `trace.jsonl` 与逐用例 `traces/<test_case_id>.jsonl`。`run` 打印结构化验收报告，`quality` 打印严格分母的测试质量报告。
+持久化运行结果位于 `artifacts/<run_id>/`，包含 `result.json`、合并的 `trace.jsonl` 与逐用例 `traces/<test_case_id>.jsonl`。`run` 打印结构化验收报告；`quality` 打印严格分母的测试质量报告，并写入不可变快照 `artifacts/quality/<scenario_id>/runs/<quality_run_id>/quality_report.json`（带 `--html` 时另有 `quality_report.html`），同时在 `artifacts/quality/<scenario_id>/` 下保留兼容的 `quality_report.{json,html}` 视图。`quality` 在质量门禁通过时退出码为 0，失败为 1，输入/证据错误为 2。
 
 ### Docker（隔离离线运行）
 
@@ -259,7 +277,7 @@ docker compose run --rm plc-fat-gym scenarios
 
 ## MCP 服务端
 
-PLC-FAT-Gym 提供基于官方 MCP Python SDK 的 stdio 服务端，共 **13** 个工具：
+PLC-FAT-Gym 提供基于官方 MCP Python SDK（v2，`mcp>=2.0,<3`；锁定 2.3.0）的 stdio 服务端，共 **13** 个工具：
 
 | 分组 | 工具 |
 |---|---|
@@ -300,8 +318,8 @@ MCP 客户端配置示例（请把绝对路径替换为本机 checkout 路径；
 - 场景格式 `schema_version: "1.0"`、重复键拒绝、Pydantic + JSON Schema 双重校验；5 个完整工业案例、40 个独立用例、26 个人工审核缺陷样本。
 - `AcceptanceEngine`、`AssertionEngine`、`RegressionEngine`、`TestQualityEngine`；确定性虚拟时钟、输入保持语义、扫描末采样、严格类型比较、浮点容差与隔离临时沙箱。
 - JSONL 轨迹记录/重放/差异对比与 SHA-256 指纹；JSON 证据报告与自动转义的独立 HTML 报告。
-- Python API、Typer CLI（`scenarios`、`show`、`backends`、`validate`、`compile`、`run`、`quality`、`compare`、`report`、`mcp-serve`）与 13 工具 MCP stdio 服务端。
-- CI 工作流：安装真实 IronPLC、校验场景与 JSON Schema、核心层边界静态检查、覆盖率门禁测试与闭环 Demo 冒烟。
+- Python API、Typer CLI（`version`、`scenarios`、`show`、`backends`、`validate`、`compile`、`run`、`quality`、`compare`、`report`、`mcp-serve`）与 13 工具 MCP stdio 服务端。
+- CI 工作流（Ubuntu 与 Windows，Python 3.12 与 3.13）：安装真实 IronPLC（Linux 校验 SHA-256，Windows 校验 SHA-512）、校验场景与 JSON Schema、核心层边界静态检查、覆盖率门禁测试、wheel 包内数据冒烟检查与闭环 Demo。CI 配置仅在注明范围内本地验证；Docker/CI 的实际执行需在托管环境完成。
 
 ### 尚未实现 / Roadmap
 
@@ -318,7 +336,7 @@ MCP 客户端配置示例（请把绝对路径替换为本机 checkout 路径；
 ### V0.1 后端已知限制
 
 - **无原生外部逐周期激励 API：** IronPLC v0.241.0 的 `ironplcmcp run` 拒绝 `stimuli`。PLC-FAT-Gym 通过编译型 IEC 61131-3 激励测试台注入按扫描号预排的输入；输入只能在编译好的扫描边界改变，不支持运行中外部闭环反馈。
-- **IronPLC 运行时上限：** 每次 `execute` 最多 1,000 条轨迹样本、64 个跟踪变量、60,000 ms 模拟时间、5,000 ms 服务器墙钟。PLC-FAT-Gym 的硬上限为 1,000 扫描、60,000 ms 模拟时长、15 s 墙钟超时、8 MiB 轨迹预算与 256 KiB 候选源码。超限一律显式失败，轨迹绝不静默截断。
+- **IronPLC 运行时上限：** 每次 `execute` 最多 1,000 条轨迹样本、64 个跟踪变量、60,000 ms 模拟时间、5,000 ms 服务器墙钟。PLC-FAT-Gym 的硬上限为 1,000 扫描、60,000 ms 模拟时长、5 s 墙钟超时（与 IronPLC MCP 上限对齐）、8 MiB 轨迹预算与 256 KiB 候选源码。超限一律显式失败，轨迹绝不静默截断。
 - **单容器单 PROGRAM：** IronPLC 当前每个容器只运行一个 `PROGRAM` 实例。含 `TON`、`CTU` 等标准功能块的状态程序请写成 `PROGRAM Main`；内部实例化 FB 的 `FUNCTION_BLOCK` 候选可能触发 IronPLC codegen `P9999`。复合时间字面量（如 `T#1s500ms`）被解析器拒绝，应写成 `T#1500ms`。
 - **轨迹类型覆盖：** IronPLC 轨迹无法直接渲染结构体、数组、FB 实例或引用；场景 I/O 应围绕基本类型设计。
 
@@ -337,7 +355,7 @@ MCP 客户端配置示例（请把绝对路径替换为本机 checkout 路径；
 | 文档 | 内容 |
 |---|---|
 | [docs/research.md](docs/research.md) | 带日期的生态调研、竞品/文献对比、许可证兼容分析与证据索引 |
-| [docs/architecture.md](docs/architecture.md) | 系统设计、分层契约与架构不变量 |
+| [docs/architecture.md](docs/architecture.md) | V0.1.0 已落地架构：模块图、分层契约、资源上限与打包 |
 | [docs/backend-adapter.md](docs/backend-adapter.md) | IronPLC v0.241.0 真实后端实测、能力探测、激励测试台设计与适配 API |
 | [docs/scenario-format.md](docs/scenario-format.md) | 场景格式 `schema_version: "1.0"`、YAML 目录、断言/用例语义与缺陷分类口径 |
 | [docs/mcp-tools.md](docs/mcp-tools.md) | 13 个 MCP 工具的输入/输出、错误处理、资源限制与客户端配置 |
@@ -345,6 +363,6 @@ MCP 客户端配置示例（请把绝对路径替换为本机 checkout 路径；
 
 ## 贡献、安全与许可
 
-欢迎贡献新的工业案例、人工审核缺陷样本、后端适配器与文档。提交 PR 前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题请按 [SECURITY.md](SECURITY.md) 私下上报。
+欢迎贡献新的工业案例、人工审核缺陷样本、后端适配器与文档。提交 PR 前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)，并遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)；安全问题请按 [SECURITY.md](SECURITY.md) 私下上报。
 
 版本变更见 [CHANGELOG.md](CHANGELOG.md)。本项目采用 [MIT License](LICENSE)，第三方依赖核对说明附在该文件末尾。

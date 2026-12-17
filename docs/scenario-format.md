@@ -1,6 +1,6 @@
 # 场景格式规范（`schema_version: "1.0"`）
 
-PLC-FAT-Gym 的每个工业场景是一个目录，内置三份 YAML 文件：`scenario.yaml`（场景定义）、`tests.yaml`（确定性测试用例集）与可选的 `defective_examples/manifest.yaml`（缺陷样本清单）。三者均由 Pydantic 模型校验，并由 `ScenarioValidator` 导出 JSON Schema 到 `schemas/` 目录。**所有 YAML 映射禁止重复键，所有模型禁止未知字段（`extra="forbid"`）。**
+PLC-FAT-Gym 的每个工业场景是一个目录，内置 `scenario.yaml`（场景定义）、`tests.yaml`（确定性测试用例集）与可选的 `defective_examples/manifest.yaml`（缺陷样本清单）。三者均由 Pydantic 模型校验，并由 `ScenarioValidator` 导出 JSON Schema 到 `schemas/` 目录。**所有 YAML 映射禁止重复键，所有模型禁止未知字段（`extra="forbid"`）。**
 
 ```
 scenarios/<scenario_id>/
@@ -14,6 +14,8 @@ scenarios/<scenario_id>/
 ```
 
 `<scenario_id>` 与测试用例 / 缺陷样本 ID 必须匹配 `^[a-z0-9][a-z0-9_-]{1,63}$`。任何路径穿越、绝对路径、盘符、`..`、控制字符或 Windows 保留设备名（`CON`、`NUL` 等）都会被拒绝。
+
+**安装包内的数据布局：** 源码检出直接使用仓库根目录的 `scenarios/`、`schemas/` 与 `docs/`。构建后的 wheel 把这些目录映射到 `plc_fat_gym/_data/scenarios`、`plc_fat_gym/_data/schemas` 与 `plc_fat_gym/_data/docs`；场景加载器在找不到仓库检出目录（例如从其他工作目录运行已安装的 CLI）时，通过 `importlib.resources` 从包内数据读取，因此内置 5 个场景在仓库外也可用。
 
 ---
 
@@ -41,8 +43,11 @@ scenarios/<scenario_id>/
 | `duration_ms` | 整数 `1..60000`，默认 `1000` | 场景标称时长（毫秒） |
 | `max_scans` | 整数 `1..1000` 或 `null` | 显式最大扫描数；缺省时取 `min(1000, max(1, duration_ms // scan_interval_ms))` |
 | `dialect` | 字符串，默认 `iec61131-3-ed2` | ST 方言标识 |
+| `supported_scan_intervals` | `list[int]` 或 `null`，默认 `null` | 场景支持的扫描周期列表。`null` 表示不额外限制（合法的 1..10000 均可请求）；非空列表表示只有列表内的周期可用于该场景。内置的 `traffic_light_003`、`multi_conveyor_005`、`conveyor_sorting_001` 声明 `[10]`（其定时断言的证据只在 10 ms 周期下成立），其余场景为 `null` |
 
 **有效最大扫描数（effective max scans）**：`max_scans` 非空时取 `max_scans`，否则取 `min(1000, max(1, duration_ms // scan_interval_ms))`。测试步骤的 `scan` 必须严格小于该值。
+
+**扫描周期限制（`supported_scan_intervals`）**：显式请求的 `scan_interval_ms`（Python API、CLI `--scan-interval-ms` 或 MCP `run_scenario`）若与场景声明的非空列表不符，执行入口必须明确报错并以非零状态退出，不得静默改用其它周期，也不得把在该周期下产生的 `REJECTED` 当作有效证据。`null` 只表示场景未声明周期限制，不表示所有周期下的定时行为都已获得实测验证。
 
 ### 1.2 `inputs` / `outputs` 条目（`IOSpec`）
 
@@ -126,12 +131,14 @@ scenarios/<scenario_id>/
 
 ### 3.2 测试质量统计口径（`TestQualityEngine`）
 
-每个缺陷样本的 `observed_category` 按以下顺序判定，检出率分母**只包含** `valid_non_equivalent`：
+每个缺陷样本的 `observed_category` 依据**实际执行证据**判定（声明优先于观察的旧行为已废弃），检出率分母**只包含** `valid_non_equivalent`：
 
-1. 编译失败（`compilation_passed == false`）→ `compile_error`，`detected = false`（**不计入分母**）。
-2. 声明为 `equivalent_mutant` → `equivalent_mutant`，`detected = false`（**不计入分母**）。
-3. 运行结果为 `ERROR` / `UNSUPPORTED` / `INCONCLUSIVE` → `inconclusive`，`detected = false`（**不计入分母**）。
-4. 否则为 `valid_non_equivalent`：结果 `REJECTED` → 检出；结果 `ACCEPTED` → 漏检（进入 `missed_sample_ids`）。
+1. 编译失败（`compilation_passed == false`）→ `compile_error`，`detected = false`（**不计入分母**），无论清单声明为何类。
+2. 否则，结果 `REJECTED` → `valid_non_equivalent`，`detected = true`（**计入分子与分母**）；即使清单声明为 `equivalent_mutant` 或 `compile_error` 也如此（观察优先于声明，并保留声明不一致证据）。
+3. 否则，结果 `ACCEPTED`：若清单声明为 `equivalent_mutant`，判为 `equivalent_mutant`，`detected = false`（**不计入分母**）；其它声明一律判为 `valid_non_equivalent` 漏检（`detected = false`，计入分母并进入 `missed_sample_ids`）。
+4. 否则（结果为 `ERROR` / `UNSUPPORTED` / `INCONCLUSIVE`）→ `inconclusive`，`detected = false`（**不计入分母**）。
+
+报告的 `TestQualityReport` 保留 `valid_non_equivalent_count`、`detected_count`、`missed_count`、`compile_error_count`、`equivalent_mutant_count`、`inconclusive_count`、`detection_rate`（分母为 0 时为 `null`）、`detection_rate_pct`、`missed_sample_ids` 与 `items`。每个缺陷样本项新增 `observed_case_ids`（实际观测到的用例 ID）与 `declaration_matches_observation`（声明类别是否与实际一致），用于审阅声明与证据的差异。
 
 `detection_rate = detected_count / valid_non_equivalent_count`；分母为 0 时 `detection_rate` 与 `detection_rate_pct` 均为 `null`。例如 2 个检出 + 1 个漏检的有效缺陷，另有 1 个编译失败、1 个等价变异、1 个不可判定样本时，检出率是 `2/3 = 66.67%`，而不是 `3/6`。
 
@@ -143,7 +150,7 @@ scenarios/<scenario_id>/
 - **输入保持（sticky）语义**：`set` 中的输入值从该扫描周期开始生效，并一直保持到后续某步骤再次覆盖它；未出现的输入保持初始值（`initial` 或类型默认值）。`IOMapper.expand_inputs_timeline` 可展开为逐扫描周期快照。
 - **采样点**：trace 行记录该扫描周期执行完 PLC 逻辑后的输出值（end-of-scan），以及该扫描周期生效的输入值。
 - **用例隔离**：每个测试用例都在 `backend.reset()` 之后独立执行，前一个用例的状态、定时器、计数器不会泄漏到下一个用例。
-- **扫描数**：单个用例执行 `total_scans = max(case.total_scans or 0, max(step.scan) + 1)` 个扫描周期。实际使用的 `scan_interval_ms` 优先级：`run_scenario(..., scan_interval_ms=...)` 显式参数 > 用例 `scan_interval_ms` > 场景 `environment.scan_interval_ms`。
+- **扫描数**：单个用例执行 `total_scans = max(case.total_scans or 0, max(step.scan) + 1)` 个扫描周期。实际使用的 `scan_interval_ms` 优先级：`run_scenario(..., scan_interval_ms=...)` 显式参数 > 用例 `scan_interval_ms` > 场景 `environment.scan_interval_ms`；显式周期若不在场景的非空 `supported_scan_intervals` 列表中，则入口明确报错并非零退出（不静默执行或重解释结果）。
 - **硬安全上限**（`ExecutionLimits`）：`hard_max_scans = 1000`、`hard_max_duration_ms = 60000`、`wall_clock_timeout_s = 15.0`、`max_source_bytes = 256 KiB`、`max_trace_bytes = 8 MiB`。超出扫描/时长上限的用例被标记为 `UNSUPPORTED`；源码超限直接抛出 `SandboxViolationError`。
 - **缺失 trace 行不是通过**：若断言引用的 `scan` 在 trace 中找不到对应行，该用例记为 `ERROR` 并生成 `AssertionFailure`（`variable="*"`, `var_type="TRACE"`），绝不静默跳过。
 

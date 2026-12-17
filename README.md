@@ -4,6 +4,7 @@
 
 [简体中文](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Scenario Format](docs/scenario-format.md) · [MCP Tools](docs/mcp-tools.md) · [Safety Boundaries](docs/safety-boundaries.md)
 
+[![CI](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)
 ![IronPLC v0.241.0](https://img.shields.io/badge/IronPLC-v0.241.0-6f42c1.svg)
@@ -92,7 +93,7 @@ flowchart TB
 - **Open, versioned YAML industrial cases.** Each case is a directory containing `scenario.yaml`, `tests.yaml`, an optional `reference.st`, and an optional `defective_examples/manifest.yaml`. Unknown YAML keys and duplicate keys are rejected; Pydantic v2 models and exported JSON Schema (`scenario schema v1.0`) validate every case.
 - **Deterministic five-state acceptance.** Assertions evaluate frozen inputs and end-of-scan outputs on a virtual clock. Verdicts are deterministic and never delegated to an LLM. Compilation success is never treated as functional acceptance.
 - **Reproducible evidence chain.** Runs write per-case and combined JSONL traces, canonical SHA-256 fingerprints, `result.json`, and optional self-contained HTML reports. Traces can be replayed, diffed, and compared across runs for regressions or improvements.
-- **Bidirectional test-quality evaluation.** `TestQualityEngine` runs the reference program and every reviewed defect sample, classifies observed outcomes, and computes `Detection Rate = Detected / Valid_Non_Equivalent`. Compile errors, equivalent mutants, and inconclusive executions are reported in separate buckets and never enter the denominator.
+- **Observation-first test-quality evaluation.** `TestQualityEngine` runs the reference program and every reviewed defect sample, classifies the observed outcome before consulting the declared category, and computes `Detection Rate = Detected / Valid_Non_Equivalent`. Compile errors, equivalent mutants, and inconclusive executions are reported in separate buckets and never enter the denominator.
 
 ### Deterministic acceptance semantics
 
@@ -112,9 +113,13 @@ Detection Rate = Detected_Valid_Non_Equivalent / Valid_Non_Equivalent
 
 `compile_error`, `equivalent_mutant`, and `inconclusive` samples are displayed separately and excluded from both numerator and denominator. A zero-sized valid-defect set yields `null`, not `0.0`.
 
+Observations outrank manifest declarations: a failed compilation is `compile_error` regardless of the declared category; a `REJECTED` outcome is a detected `valid_non_equivalent` sample even if it was declared `equivalent_mutant` or `compile_error`; an `ACCEPTED` declared `equivalent_mutant` stays `equivalent_mutant` (the passing cases are the equivalence evidence); other `ACCEPTED` samples are missed `valid_non_equivalent` defects. Per-sample items include `observed_case_ids` and `declaration_matches_observation`.
+
 ## Built-in Industrial Scenarios
 
 All five scenarios are simulation-only (`simulation_only: true`) and use the `iec61131-3-ed2` dialect on IronPLC v0.241.0.
+
+Scan-interval support is declared per scenario in `environment.supported_scan_intervals`: `traffic_light_003`, `multi_conveyor_005`, and `conveyor_sorting_001` are pinned to `[10]` ms, while `motor_start_stop_001` and `auto_counter_004` accept any legal interval (1–10000 ms). A request for an unlisted interval is rejected before execution (CLI exit code 2).
 
 | Scenario ID | Title | Category | Difficulty | Test cases | Defect samples |
 |---|---|---|---|---:|---:|
@@ -125,7 +130,7 @@ All five scenarios are simulation-only (`simulation_only: true`) and use the `ie
 | `conveyor_sorting_001` | Automated Conveyor Sorting Line Control | `sorting` | advanced | 7 | 6 |
 | **Total** | | | | **40** | **26** |
 
-`conveyor_sorting_001` is the flagship example: its defective candidate `missing_sensor_fault_handler.st` fails 1 of 7 cases (6/7 `REJECTED`), while `reference.st` passes 7/7 (`ACCEPTED`).
+`conveyor_sorting_001` is the flagship example: its defective candidate `missing_sensor_fault_handler.st` fails 2 of 7 cases (5/7 `REJECTED`), while `reference.st` passes 7/7 (`ACCEPTED`). Both `tc05_sensor_fault_alarm` and `tc06_fault_recovery` detect the same scan-5 sensor fault.
 
 ## Quick Start
 
@@ -157,12 +162,25 @@ export PLC_FAT_GYM_IRONPLC_DIR="$PWD/.tools/ironplc"
 New-Item -ItemType Directory -Force -Path .tools/ironplc/downloads | Out-Null
 curl.exe -fsSL -o .tools/ironplc/downloads/ironplcc-x86_64-windows.exe `
   "https://github.com/ironplc/ironplc/releases/download/v0.241.0/ironplcc-x86_64-windows.exe"
+$expectedSha512 = "018A77942AA4975E07164B18B44F50505EBDC8BB6EEBEB0F78EF9339B69EAADB46B993E10367EA32284908D275E8EB48A9AEFFB5263551957191D154DF0190DD"
+$actual = (Get-FileHash .tools/ironplc/downloads/ironplcc-x86_64-windows.exe -Algorithm SHA512).Hash
+if ($actual -ne $expectedSha512) { throw "IronPLC Windows asset SHA-512 mismatch: $actual" }
 $installDir = Join-Path (Get-Location) ".tools\ironplc"
 Start-Process -FilePath (Resolve-Path .tools/ironplc/downloads/ironplcc-x86_64-windows.exe) `
   -ArgumentList "/S /D=$installDir" -Wait
 ```
 
-The Windows asset is an NSIS installer. Silent installation requires no administrator rights; do not launch it without `/S`, or it will open a GUI wizard.
+The Windows asset is an NSIS installer. Silent installation requires no administrator rights; do not launch it without `/S`, or it will open a GUI wizard. The release's `.sha256` file for this asset actually contains a SHA-512 digest (128 hex characters); the snippet pins that value and fails on mismatch.
+
+### Install from a built wheel
+
+```bash
+uv build
+uv pip install dist/plc_fat_gym-0.1.0-py3-none-any.whl
+plc-fat-gym scenarios
+```
+
+The wheel bundles the five scenarios, three JSON Schemas, and the documentation under `plc_fat_gym/_data/`, so an installation outside the source checkout still lists 5 scenarios / 40 test cases / 26 defect samples. IronPLC remains an external toolchain and is discovered as described above. The runtime dependency on the MCP Python SDK is `mcp>=2.0,<3` (locked to 2.3.0 in `uv.lock`); the server uses the v2 `MCPServer` API.
 
 ### Install and run the minimal closed-loop demo
 
@@ -185,9 +203,9 @@ Backend : real ironplc 0.241.0 (iec61131-3-ed2)
   [PASS] tc03_material_sorting
   [PASS] tc04_material_counting
   [FAIL] tc05_sensor_fault_alarm  <- scan 5: Conveyor expected False, got True
-  [PASS] tc06_fault_recovery
+  [FAIL] tc06_fault_recovery  <- scan 5: Conveyor expected False, got True
   [PASS] tc07_repeated_start
-6/7 PASS
+5/7 PASS
 Result: REJECTED
 First failure: tc05_sensor_fault_alarm @ scan 5: Conveyor expected False, got True
 
@@ -232,7 +250,7 @@ uv run plc-fat-gym backends
 uv run plc-fat-gym validate scenarios/conveyor_sorting_001/reference.st --scenario conveyor_sorting_001
 uv run plc-fat-gym compile scenarios/conveyor_sorting_001/reference.st --scenario conveyor_sorting_001
 
-# Defective candidate: 6/7 PASS, Result: REJECTED, non-zero exit
+# Defective candidate: 5/7 PASS, Result: REJECTED, non-zero exit
 uv run plc-fat-gym run conveyor_sorting_001 \
   scenarios/conveyor_sorting_001/defective_examples/missing_sensor_fault_handler.st
 
@@ -246,7 +264,7 @@ uv run plc-fat-gym report <run_id> --format both
 uv run plc-fat-gym mcp-serve
 ```
 
-Each persisted run is stored under `artifacts/<run_id>/` with `result.json`, combined `trace.jsonl`, and per-case `traces/<test_case_id>.jsonl` files. `run` prints a structured acceptance report; `quality` prints the strict-denominator test-quality report.
+Each persisted run is stored under `artifacts/<run_id>/` with `result.json`, combined `trace.jsonl`, and per-case `traces/<test_case_id>.jsonl` files. `run` prints a structured acceptance report; `quality` prints the strict-denominator test-quality report and writes an immutable snapshot under `artifacts/quality/<scenario_id>/runs/<quality_run_id>/quality_report.json` (plus `quality_report.html` with `--html`), along with the compatibility `quality_report.{json,html}` view under `artifacts/quality/<scenario_id>/`. `quality` exits 0 when the quality gate passes, 1 when it fails, and 2 on invalid input/evidence errors.
 
 ### Docker (isolated, offline runtime)
 
@@ -259,7 +277,7 @@ The runtime image installs the official Linux IronPLC v0.241.0 release, runs as 
 
 ## MCP Server
 
-PLC-FAT-Gym exposes an official MCP Python SDK server over stdio. The **13 tools** are:
+PLC-FAT-Gym exposes an official MCP Python SDK (v2, `mcp>=2.0,<3`; locked 2.3.0) server over stdio. The **13 tools** are:
 
 | Group | Tools |
 |---|---|
@@ -300,8 +318,8 @@ Example MCP client configuration (replace the absolute path with your checkout; 
 - Scenario schema v1.0, strict duplicate-key rejection, Pydantic + JSON Schema validation, and 5 complete scenarios / 40 test cases / 26 defect samples.
 - `AcceptanceEngine`, `AssertionEngine`, `RegressionEngine`, `TestQualityEngine`, deterministic virtual clock, sticky inputs, end-of-scan output sampling, typed comparisons, float tolerances, and sandboxed isolated runs.
 - JSONL trace recorder/replay/diff with SHA-256 fingerprints; JSON and escaped standalone HTML evidence reports.
-- Python API, Typer CLI (`scenarios`, `show`, `backends`, `validate`, `compile`, `run`, `quality`, `compare`, `report`, `mcp-serve`), and MCP stdio server with 13 tools.
-- CI workflow with real IronPLC installation, scenario/schema validation, core boundary static checks, coverage-gated tests, and the closed-loop demo.
+- Python API, Typer CLI (`version`, `scenarios`, `show`, `backends`, `validate`, `compile`, `run`, `quality`, `compare`, `report`, `mcp-serve`), and MCP stdio server with 13 tools.
+- CI workflow (Ubuntu and Windows, Python 3.12 and 3.13) with real IronPLC installation (SHA-256 on Linux, SHA-512 on Windows), scenario/schema validation, core boundary static checks, coverage-gated tests, packaged-data wheel smoke checks, and the closed-loop demo. CI configuration is verified locally only where stated; Docker/CI execution requires the hosted environment.
 
 ### Not implemented / Roadmap
 
@@ -318,7 +336,7 @@ Example MCP client configuration (replace the absolute path with your checkout; 
 ### Known V0.1 backend limits
 
 - **No native per-scan external stimulus API:** IronPLC `ironplcmcp run` rejects `stimuli` in v0.241.0. PLC-FAT-Gym compiles a deterministic IEC 61131-3 harness around the candidate instead; inputs change at compiled scan boundaries, with no mid-run external feedback loop.
-- **IronPLC runtime limits:** up to 1,000 trace samples, 64 tracked variables, 60,000 ms simulated time, and 5,000 ms server wall clock per `execute`. PLC-FAT-Gym's own hard limits are 1,000 scans, 60,000 ms simulated duration, 15 s wall-clock timeout, 8 MiB trace budget, and 256 KiB candidate source size. Limits fail closed; traces are never silently truncated.
+- **IronPLC runtime limits:** up to 1,000 trace samples, 64 tracked variables, 60,000 ms simulated time, and 5,000 ms server wall clock per `execute`. PLC-FAT-Gym's own hard limits are 1,000 scans, 60,000 ms simulated duration, 5 s wall-clock timeout (aligned with the IronPLC MCP cap), 8 MiB trace budget, and 256 KiB candidate source size. Limits fail closed; traces are never silently truncated.
 - **Single PROGRAM per container:** IronPLC currently runs one `PROGRAM` instance per container. Stateful candidates using standard function blocks (for example `TON`, `CTU`) should use `PROGRAM Main`; `FUNCTION_BLOCK` candidates containing internal FB instances can hit IronPLC codegen `P9999`. Composite time literals such as `T#1s500ms` are rejected by the parser; use `T#1500ms`.
 - **Trace type coverage:** IronPLC trace values cannot directly render structs, arrays, FB instances, or references; design scenario I/O around elementary types.
 
@@ -337,7 +355,7 @@ Key boundaries (full normative text in [docs/safety-boundaries.md](docs/safety-b
 | Document | Purpose |
 |---|---|
 | [docs/research.md](docs/research.md) | Dated ecosystem research, competitor/literature comparison, license compatibility analysis, and evidence index |
-| [docs/architecture.md](docs/architecture.md) | System design, layer contracts, and architectural invariants |
+| [docs/architecture.md](docs/architecture.md) | As-built V0.1.0 architecture: module map, layer contracts, limits, and packaging |
 | [docs/backend-adapter.md](docs/backend-adapter.md) | Real IronPLC v0.241.0 backend verification, capability probes, harness design, and adapter API |
 | [docs/scenario-format.md](docs/scenario-format.md) | Scenario schema v1.0, YAML layout, assertion/test semantics, and defect-category rules |
 | [docs/mcp-tools.md](docs/mcp-tools.md) | All 13 MCP tools, inputs, outputs, error handling, limits, and client setup |
@@ -345,6 +363,6 @@ Key boundaries (full normative text in [docs/safety-boundaries.md](docs/safety-b
 
 ## Contributing, Security, and License
 
-Contributions of new industrial scenarios, human-reviewed defect samples, adapters, and documentation are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and report security issues privately as described in [SECURITY.md](SECURITY.md).
+Contributions of new industrial scenarios, human-reviewed defect samples, adapters, and documentation are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 The change history is in [CHANGELOG.md](CHANGELOG.md). PLC-FAT-Gym is released under the [MIT License](LICENSE); see the third-party dependency note at the end of that file.

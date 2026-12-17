@@ -7,7 +7,11 @@ It never imports any MCP protocol code; execution goes through the
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import inspect
+import os
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -53,8 +57,6 @@ from .clock import VirtualClock
 from .io_mapping import IOMapper
 from .session import (
     ExecutionLimits,
-    RunSession,
-    SandboxViolationError,
     compute_sha256,
     resolve_within_root,
     validate_safe_filename,
@@ -79,7 +81,12 @@ class SuiteRunReport(BaseModel):
     total_scenarios: int
     accepted_scenarios: int
     rejected_scenarios: int
+    error_scenarios: int = 0
+    unsupported_scenarios: int = 0
+    inconclusive_scenarios: int = 0
     results: list[ScenarioRunReport] = Field(default_factory=list)
+    artifact_dir: str | None = None
+    suite_json_path: str | None = None
 
 
 def _utc_now_iso() -> str:
@@ -92,6 +99,29 @@ def _new_identifier(prefix: str) -> str:
     value = f"{prefix}_{stamp}_{token}"
     validate_safe_identifier(value, "identifier")
     return value
+
+
+def _serialized_per_backend(method: Any) -> Any:
+    """Hold the engine's per-backend lock for a whole backend interaction.
+
+    ``run_scenario`` compiles and then executes one or more cases against the
+    same adapter; a second thread running in parallel would otherwise
+    interleave ``reset()`` / ``execute()`` (and the IronPLC client's shared
+    container state).  The lock is re-entrant because ``run_suite`` calls
+    ``run_scenario`` and because backend methods may call helpers that take the
+    same lock.
+    """
+
+    signature = inspect.signature(method)
+
+    @functools.wraps(method)
+    def wrapper(self: "AcceptanceEngine", *args: Any, **kwargs: Any) -> Any:
+        bound = signature.bind_partial(self, *args, **kwargs)
+        backend = bound.arguments.get("backend", "ironplc")
+        with self._lock_for_backend(backend):
+            return method(self, *args, **kwargs)
+
+    return wrapper
 
 
 class AcceptanceEngine:
@@ -109,6 +139,8 @@ class AcceptanceEngine:
         )
         self._limits = limits if limits is not None else ExecutionLimits()
         self._backends: dict[str, BackendAdapter] = {}
+        self._state_lock = threading.RLock()
+        self._backend_locks: dict[str, threading.RLock] = {}
 
     # --------------------------------------------------------------- properties
 
@@ -129,12 +161,15 @@ class AcceptanceEngine:
     def close(self) -> None:
         """Close every cached backend adapter (idempotent)."""
 
-        for backend in list(self._backends.values()):
+        with self._state_lock:
+            items = list(self._backends.items())
+            self._backends.clear()
+        for key, backend in items:
             try:
-                backend.close()
+                with self._lock_for_backend(key):
+                    backend.close()
             except Exception:  # pragma: no cover - best-effort cleanup
                 pass
-        self._backends.clear()
 
     def __enter__(self) -> "AcceptanceEngine":
         return self
@@ -186,11 +221,21 @@ class AcceptanceEngine:
 
     def _get_backend(self, name: str = "ironplc") -> BackendAdapter:
         key = (name or "ironplc").strip().lower() or "ironplc"
-        backend = self._backends.get(key)
-        if backend is None:
-            backend = get_backend(key)
-            self._backends[key] = backend
-        return backend
+        with self._state_lock:
+            backend = self._backends.get(key)
+            if backend is None:
+                backend = get_backend(key)
+                self._backends[key] = backend
+            return backend
+
+    def _lock_for_backend(self, name: str | None = None) -> threading.RLock:
+        key = (name or "ironplc").strip().lower() or "ironplc"
+        with self._state_lock:
+            lock = self._backend_locks.get(key)
+            if lock is None:
+                lock = threading.RLock()
+                self._backend_locks[key] = lock
+            return lock
 
     @staticmethod
     def _validate_scan_interval(value: int) -> int:
@@ -202,6 +247,7 @@ class AcceptanceEngine:
 
     # --------------------------------------------------------------- validation
 
+    @_serialized_per_backend
     def validate_program(
         self,
         source_code: str,
@@ -234,6 +280,7 @@ class AcceptanceEngine:
                 ],
             )
 
+    @_serialized_per_backend
     def compile_program(
         self,
         source_code: str,
@@ -252,12 +299,30 @@ class AcceptanceEngine:
             inputs, outputs = IOMapper.to_backend_io(bundle.spec)
 
         adapter = self._get_backend(backend)
-        return adapter.compile(
-            source_code, program_id, inputs=inputs, outputs=outputs
-        )
+        try:
+            return adapter.compile(
+                source_code, program_id, inputs=inputs, outputs=outputs
+            )
+        except Exception as exc:  # pragma: no cover - backend crash fallback
+            return CompiledProgram(
+                ok=False,
+                program_id=program_id,
+                source_code=source_code,
+                source_sha256=compute_sha256(source_code),
+                backend_name=(backend or "ironplc").strip().lower() or "ironplc",
+                backend_version="unavailable",
+                diagnostics=[
+                    Diagnostic(
+                        severity="error",
+                        code="BACKEND_EXCEPTION",
+                        message=f"backend compile failed: {exc}",
+                    )
+                ],
+            )
 
     # --------------------------------------------------------------- run_scenario
 
+    @_serialized_per_backend
     def run_scenario(
         self,
         scenario_id: str,
@@ -276,10 +341,6 @@ class AcceptanceEngine:
         if isinstance(seed, bool) or not isinstance(seed, int):
             raise ValueError("seed must be an integer")
 
-        # Stage the candidate source inside an isolated per-run session first.
-        with RunSession() as session:
-            session.write_isolated_file("candidate.st", source_code)
-
         override_interval = (
             self._validate_scan_interval(scan_interval_ms)
             if scan_interval_ms is not None
@@ -288,11 +349,18 @@ class AcceptanceEngine:
 
         bundle = self._loader.load_scenario(scenario_id)
         spec = bundle.spec
+        supported_intervals = getattr(spec.environment, "supported_scan_intervals", None)
+        allowed_intervals = sorted(int(v) for v in supported_intervals) if supported_intervals else []
         default_interval = (
             override_interval
             if override_interval is not None
             else spec.environment.scan_interval_ms
         )
+        if allowed_intervals and default_interval not in allowed_intervals:
+            raise ValueError(
+                f"scan_interval_ms={default_interval} is not supported by scenario "
+                f"{spec.id!r}; supported scan intervals: {allowed_intervals}"
+            )
         program_sha256 = compute_sha256(source_code)
         run_id = _new_identifier(spec.id)
         created_at = _utc_now_iso()
@@ -341,6 +409,8 @@ class AcceptanceEngine:
                 created_at=created_at,
                 scenario_id=spec.id,
                 scenario_name=spec.name,
+                # The scenario package has no independent version field; the
+                # suite/schema version is the only version we can record.
                 scenario_version=spec.schema_version,
                 scenario_sha256=bundle.scenario_sha256,
                 program_id=program_id,
@@ -389,7 +459,8 @@ class AcceptanceEngine:
 
         recorder = TraceRecorder(max_trace_bytes=self._limits.max_trace_bytes)
         combined_rows: list[tuple[ScanTraceRow, str]] = []
-        test_results: list[TestCaseResult] = []
+        executed: list[tuple[Any, BackendExecutionResult, list[ScanTraceRow]]] = []
+        run_diagnostics: list[Diagnostic] = []
 
         for case in selected_cases:
             validate_safe_identifier(case.id, "test_case_id")
@@ -399,6 +470,12 @@ class AcceptanceEngine:
                 case_interval = self._validate_scan_interval(case.scan_interval_ms)
             else:
                 case_interval = spec.environment.scan_interval_ms
+            if allowed_intervals and case_interval not in allowed_intervals:
+                raise ValueError(
+                    f"scan_interval_ms={case_interval} for test case {case.id!r} is not "
+                    f"supported by scenario {spec.id!r}; supported scan intervals: "
+                    f"{allowed_intervals}"
+                )
 
             total_scans = case.effective_total_scans()
 
@@ -463,33 +540,90 @@ class AcceptanceEngine:
 
             rows = list(exec_result.trace)
             combined_rows.extend((row, case.id) for row in rows)
+            executed.append((case, exec_result, rows))
 
-            case_trace_path: Path | None = None
-            if run_dir is not None:
-                filename = validate_safe_filename(f"{case.id}.jsonl")
-                case_trace_path = run_dir / "traces" / filename
-                trace_sha256, _ = recorder.write_jsonl(
-                    case_trace_path, rows, test_case_id=case.id
+        # Persist traces only after every case has executed, and only if the
+        # whole run fits the byte budget: trace artifacts are all-or-nothing, so
+        # a budget failure can never leave half-written per-case or combined
+        # files behind.
+        case_trace_paths: dict[str, Path] = {}
+        case_trace_shas: dict[str, str] = {}
+        trace_path: Path | None = None
+        trace_limit_error: str | None = None
+        if run_dir is not None:
+            written: list[Path] = []
+            try:
+                required = self._trace_stream_size(combined_rows)
+                if required > self._limits.max_trace_bytes:
+                    raise TraceLimitExceededError(
+                        f"combined trace would need {required} bytes, exceeding "
+                        f"max_trace_bytes={self._limits.max_trace_bytes}"
+                    )
+                for case, _, rows in executed:
+                    filename = validate_safe_filename(f"{case.id}.jsonl")
+                    case_trace_path = run_dir / "traces" / filename
+                    trace_sha256, _ = recorder.write_jsonl(
+                        case_trace_path, rows, test_case_id=case.id
+                    )
+                    written.append(case_trace_path)
+                    case_trace_paths[case.id] = case_trace_path
+                    case_trace_shas[case.id] = trace_sha256
+                trace_path = run_dir / "trace.jsonl"
+                self._write_combined_trace(
+                    trace_path, combined_rows, self._limits.max_trace_bytes
                 )
+                written.append(trace_path)
+            except TraceLimitExceededError as exc:
+                trace_limit_error = str(exc)
+                for written_path in written:
+                    try:
+                        written_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                trace_path = None
+                case_trace_paths.clear()
+                case_trace_shas.clear()
+            except BaseException:
+                for written_path in written:
+                    try:
+                        written_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                raise
+
+        test_results: list[TestCaseResult] = []
+        for case, exec_result, rows in executed:
+            case_trace_path = case_trace_paths.get(case.id)
+            if case_trace_path is not None:
+                trace_sha256 = case_trace_shas[case.id]
             else:
                 trace_sha256 = self._canonical_trace_sha256(rows, case.id)
-
             test_results.append(
                 AssertionEngine.evaluate_case(
                     spec,
                     case,
                     exec_result,
-                    trace_path=str(case_trace_path) if case_trace_path is not None else None,
+                    trace_path=(
+                        str(case_trace_path)
+                        if case_trace_path is not None
+                        else None
+                    ),
                     trace_sha256=trace_sha256,
                 )
             )
 
-        trace_path: Path | None = None
-        if run_dir is not None:
-            trace_path = run_dir / "trace.jsonl"
-            self._write_combined_trace(
-                trace_path, combined_rows, self._limits.max_trace_bytes
+        if trace_limit_error is not None:
+            trace_diagnostic = Diagnostic(
+                severity="error",
+                code="FAT_TRACE_LIMIT",
+                message=(
+                    "trace byte limit exceeded; no trace files were persisted: "
+                    f"{trace_limit_error}"
+                ),
             )
+            run_diagnostics.append(trace_diagnostic)
+            for result in test_results:
+                result.diagnostics.append(trace_diagnostic)
 
         passed_cases = sum(1 for r in test_results if r.verdict == Verdict.PASS)
         failed_cases = sum(1 for r in test_results if r.verdict == Verdict.FAIL)
@@ -502,7 +636,14 @@ class AcceptanceEngine:
         )
 
         outcome = AssertionEngine.aggregate_outcome(True, test_results)
-        termination_reason = self._termination_reason(outcome, test_results)
+        if trace_limit_error is not None:
+            # A run whose trace could not be persisted is never an acceptance.
+            outcome = AcceptanceOutcome.ERROR
+        termination_reason = (
+            "trace_limit_exceeded"
+            if trace_limit_error is not None
+            else self._termination_reason(outcome, test_results)
+        )
         first_failure: AssertionFailure | None = next(
             (r.first_failure for r in test_results if r.first_failure is not None),
             None,
@@ -513,6 +654,8 @@ class AcceptanceEngine:
             created_at=created_at,
             scenario_id=spec.id,
             scenario_name=spec.name,
+            # See the compile-failed report above: scenario_version mirrors the
+            # scenario schema version until scenario.yaml gains a version field.
             scenario_version=spec.schema_version,
             scenario_sha256=bundle.scenario_sha256,
             program_id=program_id,
@@ -523,6 +666,7 @@ class AcceptanceEngine:
             seed=seed,
             compilation_passed=True,
             compile_diagnostics=compile_diagnostics,
+            run_diagnostics=run_diagnostics,
             total_cases=len(test_results),
             passed_cases=passed_cases,
             failed_cases=failed_cases,
@@ -577,19 +721,42 @@ class AcceptanceEngine:
         rejected = sum(
             1 for r in results if r.outcome == AcceptanceOutcome.REJECTED
         )
+        errored = sum(1 for r in results if r.outcome == AcceptanceOutcome.ERROR)
+        unsupported = sum(
+            1 for r in results if r.outcome == AcceptanceOutcome.UNSUPPORTED
+        )
+        inconclusive = sum(
+            1 for r in results if r.outcome == AcceptanceOutcome.INCONCLUSIVE
+        )
         backend_name = (
             results[0].backend_name
             if results
             else ((backend or "ironplc").strip().lower() or "ironplc")
         )
-        return SuiteRunReport(
+        suite_dir: Path | None = (
+            Path(self._artifacts_dir) / f"suite_{suite_id}" if save_artifacts else None
+        )
+        suite_json_path: Path | None = (
+            suite_dir / "suite.json" if suite_dir is not None else None
+        )
+        report = SuiteRunReport(
             suite_id=suite_id,
             backend_name=backend_name,
             total_scenarios=len(results),
             accepted_scenarios=accepted,
             rejected_scenarios=rejected,
+            error_scenarios=errored,
+            unsupported_scenarios=unsupported,
+            inconclusive_scenarios=inconclusive,
             results=results,
+            artifact_dir=str(suite_dir) if suite_dir is not None else None,
+            suite_json_path=(
+                str(suite_json_path) if suite_json_path is not None else None
+            ),
         )
+        if suite_json_path is not None:
+            self._write_report_json(report, suite_json_path)
+        return report
 
     # --------------------------------------------------------------- artifacts
 
@@ -625,11 +792,26 @@ class AcceptanceEngine:
         if not run_dir.is_dir():
             raise FileNotFoundError(f"run {run_id!r} not found under {root}")
 
+        result_path = resolve_within_root(run_dir, "result.json")
+        if not result_path.is_file():
+            raise FileNotFoundError(
+                f"result.json for run {run_id!r} not found at {result_path}; "
+                "trace integrity cannot be verified without the recorded hashes"
+            )
+        report = self.get_test_results(run_id)
+        report_result: TestCaseResult | None = None
+        if test_case_id is not None:
+            report_result = next(
+                (r for r in report.test_results if r.test_case_id == test_case_id),
+                None,
+            )
+        empty_sha = hashlib.sha256(b"").hexdigest()
+
         if test_case_id is not None:
             validate_safe_identifier(test_case_id, "test_case_id")
             case_path = resolve_within_root(run_dir, f"traces/{test_case_id}.jsonl")
             if case_path.is_file():
-                rows = TraceRecorder.read_jsonl(case_path)
+                rows = TraceRecorder.read_jsonl(case_path, test_case_id=test_case_id)
             else:
                 aggregate = resolve_within_root(run_dir, "trace.jsonl")
                 if not aggregate.is_file():
@@ -637,6 +819,25 @@ class AcceptanceEngine:
                         f"trace for test case {test_case_id!r} not found in run {run_id!r}"
                     )
                 rows = TraceRecorder.read_jsonl(aggregate, test_case_id=test_case_id)
+                if (
+                    report_result is not None
+                    and report_result.trace_sha256 is not None
+                    and report_result.trace_sha256 != empty_sha
+                    and not rows
+                ):
+                    raise ValueError(
+                        f"aggregate trace for run {run_id!r} has no rows for test case "
+                        f"{test_case_id!r}, but result.json records a non-empty trace "
+                        f"(trace_sha256={report_result.trace_sha256})"
+                    )
+            if report_result is not None and report_result.trace_sha256 is not None:
+                actual_sha = self._canonical_trace_sha256(rows, test_case_id)
+                if actual_sha != report_result.trace_sha256:
+                    raise ValueError(
+                        f"trace_sha256 mismatch for test case {test_case_id!r} in run "
+                        f"{run_id!r}: result.json records {report_result.trace_sha256!r}, "
+                        f"but the loaded trace hashes to {actual_sha!r}"
+                    )
         else:
             aggregate_path = resolve_within_root(run_dir, "trace.jsonl")
             if not aggregate_path.is_file():
@@ -644,6 +845,36 @@ class AcceptanceEngine:
                     f"trace.jsonl not found for run {run_id!r}"
                 )
             rows = TraceRecorder.read_jsonl(aggregate_path)
+            # Verify every per-case slice referenced by result.json so a
+            # corrupted or partially-replaced aggregate trace is reported.
+            for result in report.test_results:
+                if result.trace_sha256 is None:
+                    continue
+                case_id = result.test_case_id
+                validate_safe_identifier(case_id, "test_case_id")
+                per_case_path = resolve_within_root(
+                    run_dir, f"traces/{case_id}.jsonl"
+                )
+                if per_case_path.is_file():
+                    case_rows = TraceRecorder.read_jsonl(
+                        per_case_path, test_case_id=case_id
+                    )
+                else:
+                    case_rows = TraceRecorder.read_jsonl(
+                        aggregate_path, test_case_id=case_id
+                    )
+                if result.trace_sha256 != empty_sha and not case_rows:
+                    raise ValueError(
+                        f"aggregate trace for run {run_id!r} has no rows for test "
+                        f"case {case_id!r}, but result.json records a non-empty trace"
+                    )
+                actual_sha = self._canonical_trace_sha256(case_rows, case_id)
+                if actual_sha != result.trace_sha256:
+                    raise ValueError(
+                        f"trace_sha256 mismatch for test case {case_id!r} in run "
+                        f"{run_id!r}: result.json records {result.trace_sha256!r}, "
+                        f"but the loaded trace hashes to {actual_sha!r}"
+                    )
 
         sliced = TraceReplay.slice_trace(rows, start_scan, end_scan)
         return [row.model_dump() for row in sliced]
@@ -685,39 +916,43 @@ class AcceptanceEngine:
         run_dir = resolve_within_root(root, run_id)
         traces: dict[str, list[ScanTraceRow]] = {}
         if not run_dir.is_dir():
-            return traces
+            raise FileNotFoundError(f"run {run_id!r} not found under {root}")
 
-        aggregate_path: Path | None = None
+        aggregate_path = resolve_within_root(run_dir, "trace.jsonl")
+        aggregate_exists = aggregate_path.is_file()
+        empty_sha = hashlib.sha256(b"").hexdigest()
         for result in report.test_results:
             case_id = result.test_case_id
-            try:
-                validate_safe_identifier(case_id, "test_case_id")
-                case_path = resolve_within_root(run_dir, f"traces/{case_id}.jsonl")
-            except SandboxViolationError:
-                continue
-
-            rows: list[ScanTraceRow] | None = None
+            validate_safe_identifier(case_id, "test_case_id")
+            case_path = resolve_within_root(run_dir, f"traces/{case_id}.jsonl")
             if case_path.is_file():
-                try:
-                    rows = TraceRecorder.read_jsonl(case_path, test_case_id=case_id)
-                except Exception:
-                    rows = None
-            if rows is None:
-                if aggregate_path is None:
-                    try:
-                        candidate = resolve_within_root(run_dir, "trace.jsonl")
-                    except SandboxViolationError:
-                        candidate = None
-                    aggregate_path = candidate
-                if aggregate_path is not None and aggregate_path.is_file():
-                    try:
-                        rows = TraceRecorder.read_jsonl(
-                            aggregate_path, test_case_id=case_id
-                        )
-                    except Exception:
-                        rows = None
-            if rows is not None:
-                traces[case_id] = rows
+                rows = TraceRecorder.read_jsonl(case_path, test_case_id=case_id)
+            elif aggregate_exists:
+                rows = TraceRecorder.read_jsonl(aggregate_path, test_case_id=case_id)
+                if (
+                    result.trace_sha256 is not None
+                    and result.trace_sha256 != empty_sha
+                    and not rows
+                ):
+                    raise ValueError(
+                        f"trace for test case {case_id!r} is missing from the "
+                        f"aggregate trace of run {run_id!r}"
+                    )
+            elif result.trace_sha256 is None or result.trace_sha256 == empty_sha:
+                rows = []
+            else:
+                raise FileNotFoundError(
+                    f"trace files for test case {case_id!r} in run {run_id!r} are missing"
+                )
+            if result.trace_sha256 is not None:
+                actual_sha = self._canonical_trace_sha256(rows, case_id)
+                if actual_sha != result.trace_sha256:
+                    raise ValueError(
+                        f"trace_sha256 mismatch for test case {case_id!r} in run "
+                        f"{run_id!r}: result.json records {result.trace_sha256!r}, "
+                        f"but the loaded trace hashes to {actual_sha!r}"
+                    )
+            traces[case_id] = rows
         return traces
 
     @staticmethod
@@ -731,15 +966,24 @@ class AcceptanceEngine:
         return digest.hexdigest()
 
     @staticmethod
+    def _trace_stream_size(entries: list[tuple[ScanTraceRow, str]]) -> int:
+        total = 0
+        for row, test_case_id in entries:
+            line = TraceRecorder.serialize_row(row, test_case_id) + "\n"
+            total += len(line.encode("utf-8"))
+        return total
+
+    @staticmethod
     def _write_combined_trace(
         path: Path,
         entries: list[tuple[ScanTraceRow, str]],
         max_trace_bytes: int,
     ) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(path.name + ".tmp")
         byte_count = 0
         try:
-            with path.open("wb") as handle:
+            with temp.open("wb") as handle:
                 for row, test_case_id in entries:
                     line = TraceRecorder.serialize_row(row, test_case_id) + "\n"
                     encoded = line.encode("utf-8")
@@ -750,18 +994,36 @@ class AcceptanceEngine:
                         )
                     handle.write(encoded)
                     byte_count += len(encoded)
+            os.replace(temp, path)
         except BaseException:
             try:
-                path.unlink(missing_ok=True)
+                temp.unlink(missing_ok=True)
             except OSError:
                 pass
             raise
 
     @staticmethod
-    def _write_result_json(report: ScenarioRunReport, path: Path) -> None:
+    def _write_text_atomic(path: Path, payload: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(path.name + ".tmp")
+        try:
+            temp.write_text(payload, encoding="utf-8", newline="\n")
+            os.replace(temp, path)
+        except BaseException:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+
+    @classmethod
+    def _write_report_json(cls, report: BaseModel, path: Path) -> None:
         payload = report.model_dump_json(indent=2) + "\n"
-        path.write_text(payload, encoding="utf-8", newline="\n")
+        cls._write_text_atomic(path, payload)
+
+    @staticmethod
+    def _write_result_json(report: ScenarioRunReport, path: Path) -> None:
+        AcceptanceEngine._write_report_json(report, path)
 
     @staticmethod
     def _termination_reason(

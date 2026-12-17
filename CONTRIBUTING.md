@@ -22,9 +22,15 @@ uv sync --python 3.12
 uv run pytest -q
 uv run pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80
 uv run python examples/minimal_fat_demo.py
+uv build
+uv pip install dist/plc_fat_gym-0.1.0-py3-none-any.whl
+plc-fat-gym scenarios
 ```
 
 The demo must end with `Closed-loop check: REJECTED -> ACCEPTED` on the real backend.
+The wheel bundles `scenarios/`, `schemas/`, and `docs/` under `plc_fat_gym/_data/` (declared as
+`force-include` in `pyproject.toml`); verify `plc-fat-gym scenarios` lists 5 scenarios from a
+directory outside the checkout. Python 3.12 is the primary test version; CI additionally runs 3.13.
 
 ## Contributing an Industrial Scenario
 
@@ -44,6 +50,7 @@ Follow these requirements:
 
 - IDs use `^[a-z0-9][a-z0-9_-]{1,63}$`; filenames must be single-level safe names with no separators, traversal, control characters, or Windows reserved device names.
 - Set `environment.simulation_only: true`. Scenario I/O must fit the supported IEC elementary types and IronPLC trace limits. The scan interval, total scans, and duration must stay within hard limits (1,000 scans, 60,000 ms simulated duration).
+- Declare `environment.supported_scan_intervals` when the scenario is only valid at specific scan periods. The list must be unique, contain legal intervals (1–10000 ms), and include the scenario's default `scan_interval_ms`; the engine rejects requested and per-case intervals outside the list. If the field is omitted (`null`), any legal interval is accepted.
 - Declare stable Chinese/English names and descriptions, explicit `inputs`, `outputs`, `requirements`, and `test_cases` with unique IDs. Test `steps` must have strictly increasing `scan` values and each `scan` must be below the effective max scans.
 - `set` keys may only reference declared inputs; `expect` keys may only reference declared outputs. Use `tolerance` only where floating-point or TIME comparison needs it.
 - Every test must be **independent**: the engine calls `backend.reset()` before each case. Do not rely on state leaking between cases.
@@ -72,6 +79,7 @@ Rules for new defect samples:
 
 - Keep each `file` inside `defective_examples/`, matching its manifest entry. Do not reuse one file for multiple entries.
 - For a `valid_non_equivalent` entry, document the defect class (`defect_type`), targeted requirements, and human rationale in the sample description/manifest; the sample must be rejected by at least one acceptance case on the real backend. Record the reviewer sign-off (`reviewed_by`).
+- Classifications are observation-first: a compile failure is scored `compile_error` even if declared otherwise, and a `REJECTED` outcome is scored as a detected `valid_non_equivalent` defect even if declared `equivalent_mutant` or `compile_error`. The report's `observed_category`, `observed_case_ids`, and `declaration_matches_observation` show the evidence; review mismatches rather than hiding them.
 - Do not silently re-label an unexpected compile failure as a valid defect. The evaluation engine classifies compile failures as `compile_error`; fix the sample or corpus classification deliberately.
 - `equivalent_mutant` must be genuinely behavior-equivalent under the scenario's observable I/O; do not use this bucket to hide missed defects.
 - `inconclusive` must not be used as a default for untested samples. The denominator is `valid_non_equivalent_count` only; keeping categories honest is the entire point of the metric.
@@ -110,9 +118,9 @@ For IronPLC-specific behavior and test evidence, see [docs/backend-adapter.md](d
 
 - Target Python 3.12+, use type annotations, Pydantic v2 models, and deterministic serialization (`sort_keys=True`, UTF-8).
 - Keep candidate-facing text/HTML escaped; never render raw diagnostics into HTML without escaping.
-- Preserve safety limits: source size (256 KiB), scans (1,000), simulated duration (60,000 ms), wall clock (15 s), trace bytes (8 MiB). Do not add flags to disable limits in released defaults.
+- Preserve safety limits: source size (256 KiB), scans (1,000), simulated duration (60,000 ms), wall clock (5 s, aligned with the IronPLC MCP cap), trace bytes (8 MiB). Do not add flags to disable limits in released defaults.
 - Add tests for every behavior change. Prefer real-backend integration tests for IronPLC behavior; mocks are only for error-path unit tests and must not be presented as backend-execution evidence.
-- CI runs scenario/schema validation, the boundary static guard, `uv run pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80`, and the minimal demo. All must pass.
+- CI runs scenario/schema validation, the boundary static guard, wheel/package-data smoke checks, `uv run pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80` (Python 3.12 and 3.13), and the minimal demo; it also verifies the Windows IronPLC installer SHA-512. All must pass. Actions are currently tag-pinned; do not change a pinned tool version without updating `uv.lock`/hashes and the docs.
 - Keep docs and README claims aligned with the code. If a capability is a stub, roadmap item, or unsupported feature, label it that way.
 - Use focused commits/PRs with a clear problem statement, changes, verification commands/output, and any limitations.
 

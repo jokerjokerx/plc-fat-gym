@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import base64
 import bisect
+import functools
 import hashlib
 import json
 import math
@@ -1325,10 +1326,24 @@ class _McpTimeout(_McpError):
     """MCP call exceeded its time budget (server has been killed and will be restarted)."""
 
 
+def _serialized(method: Any) -> Any:
+    """Serialize a method on an object owning a re-entrant ``self._lock``."""
+
+    @functools.wraps(method)
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
 class _McpClient:
     def __init__(self, executable: str, workdir: str):
         self._exe = executable
         self._workdir = workdir
+        # A single stdio pipe + a single response queue serve every RPC. Serialize
+        # requests so ids, the queue and kill()/restart cannot interleave.
+        self._lock = threading.RLock()
         self.proc: subprocess.Popen[bytes] | None = None
         self._q: "queue.Queue[bytes | None]" = queue.Queue()
         self._stderr_tail: deque[str] = deque(maxlen=40)
@@ -1343,6 +1358,7 @@ class _McpClient:
         tail = [line for line in self._stderr_tail if line][-5:]
         return (" | stderr: " + " // ".join(tail)) if tail else ""
 
+    @_serialized
     def ensure_started(self, timeout: float = 15.0) -> None:
         if self.alive:
             return
@@ -1418,6 +1434,7 @@ class _McpClient:
             self.kill()
             raise _McpError(f"IronPLC MCP server stdin closed: {exc}" + self._stderr_suffix()) from exc
 
+    @_serialized
     def _rpc(self, method: str, params: dict[str, Any] | None = None, timeout: float = 15.0) -> dict[str, Any]:
         self._next_id += 1
         request_id = self._next_id
@@ -1451,6 +1468,7 @@ class _McpClient:
                 return obj
             # notifications or unrelated responses are ignored
 
+    @_serialized
     def call_tool(self, name: str, arguments: dict[str, Any], timeout: float = 15.0) -> dict[str, Any]:
         if not self.alive:
             self.ensure_started(timeout=min(max(timeout, 5.0), 20.0))
@@ -1477,6 +1495,7 @@ class _McpClient:
             raise _McpError(f"MCP tool '{name}' returned unexpected JSON payload type {type(parsed).__name__}")
         return parsed
 
+    @_serialized
     def kill(self) -> None:
         proc = self.proc
         self.proc = None
@@ -1535,6 +1554,7 @@ class IronPLCBackend(BackendAdapter):
             raise ValueError(f"Unsupported IronPLC dialect '{chosen}'. Supported: {', '.join(SUPPORTED_DIALECTS)}")
         self._dialect = chosen
         self._discovery = discover_ironplc(ironplc_dir)
+        self._lock = threading.RLock()
         self._client: _McpClient | None = None
         self._last_trace: list[ScanTraceRow] = []
         self._container_ids: list[str] = []
@@ -1577,6 +1597,7 @@ class IronPLCBackend(BackendAdapter):
             pass
 
     # ------------------------------------------------------------------ capabilities
+    @_serialized
     def capabilities(self) -> BackendCapabilities:
         d = self._discovery
         base: dict[str, Any] = {
@@ -1625,9 +1646,10 @@ class IronPLCBackend(BackendAdapter):
                 "T#1500ms or T#1s.",
                 "`ironplcvm run --scans` uses wall-clock time and only dumps final variables; per-scan simulated "
                 "tracing is provided by ironplcmcp `run`.",
-                "Strict IEC 61131-3 ed2 dialect by default: C-style comments, top-level VAR_GLOBAL, REF_TO, "
-                "FB inheritance and long time types (LTIME/LDATE/LTOD/LDT) require --dialect iec61131-3-ed3 or "
-                "another dialect flag.",
+                "Strict IEC 61131-3 ed2 dialect by default: C-style comments, top-level VAR_GLOBAL, REF_TO and "
+                "FB inheritance are dialect-dependent and may require --dialect iec61131-3-ed3 or another "
+                "dialect flag. All types listed in supported_types were probed as accepted with "
+                "ironplcmcp check under the default dialect (IronPLC 0.241.0).",
             ],
             notes=[
                 f"Real IronPLC v{d.version} toolchain deployed under .tools/ironplc/bin "
@@ -1653,6 +1675,7 @@ class IronPLCBackend(BackendAdapter):
         )
 
     # ------------------------------------------------------------------ validate
+    @_serialized
     def validate(
         self,
         source_code: str,
@@ -1730,6 +1753,7 @@ class IronPLCBackend(BackendAdapter):
         )
 
     # ------------------------------------------------------------------ compile
+    @_serialized
     def compile(
         self,
         source_code: str,
@@ -1846,6 +1870,7 @@ class IronPLCBackend(BackendAdapter):
         )
 
     # ------------------------------------------------------------------ reset
+    @_serialized
     def reset(self) -> None:
         self._last_trace = []
         client = self._client
@@ -1855,6 +1880,7 @@ class IronPLCBackend(BackendAdapter):
         self._container_ids = []
 
     # ------------------------------------------------------------------ execute
+    @_serialized
     def execute(self, compiled: CompiledProgram, request: ExecutionRequest) -> BackendExecutionResult:
         version = self._discovery.version
         interval = request.scan_interval_ms
@@ -1866,6 +1892,7 @@ class IronPLCBackend(BackendAdapter):
             completed: int = 0,
             trace: list[ScanTraceRow] | None = None,
             diagnostics: list[Diagnostic] | None = None,
+            truncated: bool = False,
         ) -> BackendExecutionResult:
             return BackendExecutionResult(
                 status=status,  # type: ignore[arg-type]
@@ -1876,6 +1903,7 @@ class IronPLCBackend(BackendAdapter):
                 completed_scans=completed,
                 trace=trace or [],
                 diagnostics=diagnostics or [],
+                truncated=truncated,
             )
 
         self._last_trace = []
@@ -2015,6 +2043,7 @@ class IronPLCBackend(BackendAdapter):
             )
 
         # ---- execute in the real VM (simulated time, per-scan every_cycle trace) --------
+        timeout_clamped = request.timeout_seconds * 1000.0 > MCP_MAX_WALL_CLOCK_MS
         wall_ms = max(1, min(MCP_MAX_WALL_CLOCK_MS, int(request.timeout_seconds * 1000.0)))
         run_args = {
             "container_id": container_id,
@@ -2048,17 +2077,45 @@ class IronPLCBackend(BackendAdapter):
         summary = rresp.get("summary") if isinstance(rresp.get("summary"), dict) else {}
         trace_raw = rresp.get("trace") or []
         runtime_diags = _convert_diagnostics(rresp.get("diagnostics", []))
+        if timeout_clamped:
+            runtime_diags.append(
+                Diagnostic(
+                    severity="warning",
+                    message=(
+                        f"timeout_seconds={request.timeout_seconds} exceeds the IronPLC MCP wall-clock cap; "
+                        f"clamped to {MCP_MAX_WALL_CLOCK_MS} ms."
+                    ),
+                    code="IRONPLC_TIMEOUT_CLAMPED",
+                )
+            )
 
         rows: list[ScanTraceRow] = []
+        invalid_rows = 0
+        time_fallbacks = 0
+        out_of_range_scans = 0
+        duplicate_scans = 0
+        seen_scans: set[int] = set()
         for row_index, row in enumerate(trace_raw):
             if not isinstance(row, dict):
+                invalid_rows += 1
                 continue
             time_ms_raw = row.get("time_ms", row_index * request.scan_interval_ms)
             try:
                 time_ms = int(time_ms_raw)
             except (TypeError, ValueError):
                 time_ms = row_index * request.scan_interval_ms
+                time_fallbacks += 1
             scan = int(round(time_ms / request.scan_interval_ms)) if request.scan_interval_ms else row_index
+            # Deterministic scan-index rule: rows outside [0, total_scans) are dropped,
+            # duplicate scan indices keep the first row (matching evaluate_case), and
+            # both anomalies are reported as warnings instead of silently reshaping data.
+            if scan < 0 or scan >= request.total_scans:
+                out_of_range_scans += 1
+                continue
+            if scan in seen_scans:
+                duplicate_scans += 1
+                continue
+            seen_scans.add(scan)
             values = row.get("variables") if isinstance(row.get("variables"), dict) else {}
 
             inputs_row = {
@@ -2085,6 +2142,47 @@ class IronPLCBackend(BackendAdapter):
                 )
             )
         rows.sort(key=lambda r: (r.scan, r.timestamp_ms))
+        if invalid_rows:
+            runtime_diags.append(
+                Diagnostic(
+                    severity="warning",
+                    message=f"Dropped {invalid_rows} non-object IronPLC trace row(s).",
+                    code="IRONPLC_TRACE_ROW_INVALID",
+                )
+            )
+        if time_fallbacks:
+            runtime_diags.append(
+                Diagnostic(
+                    severity="warning",
+                    message=(
+                        f"{time_fallbacks} IronPLC trace row(s) had no integer time_ms; "
+                        "used row_index * scan_interval_ms instead."
+                    ),
+                    code="IRONPLC_TRACE_TIME_FALLBACK",
+                )
+            )
+        if out_of_range_scans:
+            runtime_diags.append(
+                Diagnostic(
+                    severity="warning",
+                    message=(
+                        f"Dropped {out_of_range_scans} trace row(s) whose scan index fell outside "
+                        f"[0, {request.total_scans})."
+                    ),
+                    code="IRONPLC_TRACE_SCAN_OUT_OF_RANGE",
+                )
+            )
+        if duplicate_scans:
+            runtime_diags.append(
+                Diagnostic(
+                    severity="warning",
+                    message=(
+                        f"Dropped {duplicate_scans} trace row(s) with a duplicate scan index "
+                        "(first row per scan kept)."
+                    ),
+                    code="IRONPLC_TRACE_DUPLICATE_SCAN",
+                )
+            )
 
         completed = 0
         completed_cycles = summary.get("completed_cycles")
@@ -2094,15 +2192,6 @@ class IronPLCBackend(BackendAdapter):
                     completed += int(value)
         if completed == 0 and rows:
             completed = len(rows)
-
-        if rresp.get("truncated"):
-            runtime_diags.append(
-                Diagnostic(
-                    severity="warning",
-                    message=f"IronPLC MCP trace truncated at sample cap ({len(rows)} rows).",
-                    code="IRONPLC_TRACE_TRUNCATED",
-                )
-            )
 
         ok = bool(rresp.get("ok"))
         if ok and reason_raw == "completed":
@@ -2120,6 +2209,30 @@ class IronPLCBackend(BackendAdapter):
                     )
                 )
 
+        # Truncated / incomplete traces are never a successful, assertion-clean run:
+        # flag them so the assertion layer turns the case into ERROR (non-ACCEPTED).
+        truncated = bool(rresp.get("truncated"))
+        if truncated:
+            runtime_diags.append(
+                Diagnostic(
+                    severity="warning",
+                    message=f"IronPLC MCP trace truncated at sample cap ({len(rows)} rows).",
+                    code="IRONPLC_TRACE_TRUNCATED",
+                )
+            )
+        elif status == "OK" and len(rows) < request.total_scans:
+            truncated = True
+            runtime_diags.append(
+                Diagnostic(
+                    severity="warning",
+                    message=(
+                        f"IronPLC trace is incomplete: {len(rows)} row(s) for "
+                        f"{request.total_scans} requested scan(s)."
+                    ),
+                    code="IRONPLC_TRACE_INCOMPLETE",
+                )
+            )
+
         self._last_trace = rows
         termination_reason = reason_raw or ("completed" if ok else "error")
         return make(
@@ -2128,9 +2241,11 @@ class IronPLCBackend(BackendAdapter):
             completed=completed,
             trace=rows,
             diagnostics=runtime_diags,
+            truncated=truncated,
         )
 
     # ------------------------------------------------------------------ read_trace
+    @_serialized
     def read_trace(self, start_scan: int = 0, end_scan: int | None = None) -> list[ScanTraceRow]:
         """Return copies of trace rows from the last execute() in half-open range [start, end)."""
         lower = max(0, int(start_scan))
@@ -2144,6 +2259,7 @@ class IronPLCBackend(BackendAdapter):
         ]
 
     # ------------------------------------------------------------------ close
+    @_serialized
     def close(self) -> None:
         client = self._client
         self._client = None

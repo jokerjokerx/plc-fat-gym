@@ -1,5 +1,14 @@
 """PLC-FAT-Gym — deterministic factory-acceptance test bench for IEC 61131-3 PLC programs.
 
+**Virtual-only. Not a functional-safety certification tool.**
+PLC-FAT-Gym executes candidate IEC 61131-3 Structured Text programs only inside
+isolated virtual software PLC backends. It is not certified, assessed, or approved
+under IEC 61508, IEC 62061, ISO 13849, or any other functional-safety standard,
+and it is not a substitute for hardware-in-the-loop testing, certified safety
+PLCs, or on-site FAT/SAT. ``ACCEPTED`` is software-behaviour evidence for one
+pinned virtual backend, dialect, scenario version, and time line only.
+See ``docs/safety-boundaries.md`` for the normative boundaries.
+
 Public surface:
 
 * backends: ``get_backend``, ``list_backends``

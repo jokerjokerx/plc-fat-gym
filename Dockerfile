@@ -49,7 +49,7 @@ RUN pip install --no-cache-dir "uv==${UV_VERSION}"
 RUN set -eux; \
     groupadd --system --gid 10001 app; \
     useradd --system --uid 10001 --gid app --home-dir /home/app --create-home --shell /usr/sbin/nologin app; \
-    mkdir -p /app; \
+    mkdir -p /app /app/artifacts; \
     chown -R app:app /app
 
 WORKDIR /app
@@ -70,3 +70,6 @@ RUN uv sync --frozen --no-dev --python 3.12
 
 ENTRYPOINT ["plc-fat-gym"]
 CMD ["--help"]
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+    CMD plc-fat-gym scenarios >/dev/null || exit 1

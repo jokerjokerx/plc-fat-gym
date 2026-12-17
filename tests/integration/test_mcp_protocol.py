@@ -325,7 +325,7 @@ async def test_mcp_run_get_trace_compare_and_export_workflow(tmp_path: Path) -> 
     reference_source = _source(CONVEYOR_REFERENCE)
 
     async with _mcp_session(artifacts) as (session, _init):
-        # ---- run_scenario: defective handler missing -> REJECTED, 6/7
+        # ---- run_scenario: defective handler missing -> REJECTED, 5/7
         run_a = await _call(
             session,
             "run_scenario",
@@ -340,13 +340,13 @@ async def test_mcp_run_get_trace_compare_and_export_workflow(tmp_path: Path) -> 
         assert run_a["outcome"] == "REJECTED"
         assert run_a["accepted"] is False
         assert run_a["compilation_passed"] is True
-        assert run_a["passed_cases"] == 6
+        assert run_a["passed_cases"] == 5
         assert run_a["total_cases"] == 7
-        assert run_a["failed_cases"] == 1
+        assert run_a["failed_cases"] == 2
         assert run_a["first_failure"]["test_case_id"] == "tc05_sensor_fault_alarm"
         assert run_a["first_failure"]["scan"] == 5
         assert "REJECTED" in run_a["console_report"]
-        assert "6/7" in run_a["console_report"]
+        assert "5/7" in run_a["console_report"]
         run_id_a = run_a["run_id"]
         assert run_id_a.startswith("conveyor_sorting_001_")
         assert Path(run_a["evidence"]["report_html_path"]).is_file()
@@ -383,7 +383,7 @@ async def test_mcp_run_get_trace_compare_and_export_workflow(tmp_path: Path) -> 
         assert persisted["run_id"] == run_id_a
         assert persisted["scenario_id"] == "conveyor_sorting_001"
         assert persisted["outcome"] == "REJECTED"
-        assert persisted["passed_cases"] == 6 and persisted["total_cases"] == 7
+        assert persisted["passed_cases"] == 5 and persisted["total_cases"] == 7
         assert persisted["report"]["run_id"] == run_id_a
         verdicts = {item["test_case_id"]: item["verdict"] for item in persisted["test_results"]}
         assert verdicts["tc05_sensor_fault_alarm"] == "FAIL"
@@ -422,15 +422,16 @@ async def test_mcp_run_get_trace_compare_and_export_workflow(tmp_path: Path) -> 
         assert comparison["run_id_a"] == run_id_a and comparison["run_id_b"] == run_id_b
         assert comparison["outcome_a"] == "REJECTED"
         assert comparison["outcome_b"] == "ACCEPTED"
-        assert comparison["passed_delta"] == 1
-        assert comparison["fixes"] == ["tc05_sensor_fault_alarm"]
+        assert comparison["passed_delta"] == 2
+        assert comparison["fixes"] == ["tc05_sensor_fault_alarm", "tc06_fault_recovery"]
         assert comparison["regressions"] == []
-        assert comparison["summary"]["fixes"] == ["tc05_sensor_fault_alarm"]
+        assert comparison["summary"]["fixes"] == ["tc05_sensor_fault_alarm", "tc06_fault_recovery"]
         by_case = {item["test_case_id"]: item for item in comparison["case_comparisons"]}
         assert by_case["tc05_sensor_fault_alarm"]["status"] == "fixed"
         assert by_case["tc05_sensor_fault_alarm"]["verdict_a"] == "FAIL"
         assert by_case["tc05_sensor_fault_alarm"]["verdict_b"] == "PASS"
         assert by_case["tc05_sensor_fault_alarm"]["trace_diff"]["identical"] is False
+        assert by_case["tc06_fault_recovery"]["status"] == "fixed"
         assert by_case["tc01_normal_start"]["status"] == "unchanged_pass"
 
         # ---- export_report(run_id_b, format="both") -> real files inside tmp_path

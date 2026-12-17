@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from jinja2 import Environment, StrictUndefined
 from markupsafe import Markup
@@ -22,6 +22,13 @@ from ..verification.test_quality import TestQualityReport
 from .json_report import (
     DISCLAIMER,
     export_quality_json_report,
+)
+from .evidence import (
+    atomic_write_text,
+    case_requires_trace,
+    quality_failure_reasons,
+    quality_status,
+    validate_trace_bundle,
 )
 
 # --------------------------------------------------------------------------- helpers
@@ -393,7 +400,11 @@ table.trace-grid tr.row-fail td.row-flag { color: var(--bad); font-weight: 700; 
 @media print {
   body { background: #ffffff; }
   .panel, .card { box-shadow: none; }
-  details.trace { break-inside: avoid; }
+  details.trace { break-inside: auto; }
+  details.trace > summary { break-after: avoid; }
+  details.trace .trace-body { display: block !important; }
+  .table-scroll { overflow: visible !important; }
+  a { color: inherit; text-decoration: underline; }
 }
 """
 
@@ -437,7 +448,7 @@ _ACCEPTANCE_TEMPLATE = _JINJA.from_string(
     {% if compile_diagnostics %}
     <div class="table-scroll">
       <table class="grid">
-        <thead><tr><th>Severity</th><th>Code</th><th>Location</th><th>Message</th></tr></thead>
+        <thead><tr><th scope="col">Severity</th><th scope="col">Code</th><th scope="col">Location</th><th scope="col">Message</th></tr></thead>
         <tbody>
         {% for d in compile_diagnostics %}
           <tr>
@@ -480,8 +491,8 @@ _ACCEPTANCE_TEMPLATE = _JINJA.from_string(
       <table class="grid">
         <thead>
           <tr>
-            <th>ID</th><th>Name</th><th>Category</th><th>Requirements</th>
-            <th>Verdict</th><th>Scans</th><th>Termination</th><th>Failure Details</th>
+            <th scope="col">ID</th><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Requirements</th>
+            <th scope="col">Verdict</th><th scope="col">Scans</th><th scope="col">Termination</th><th scope="col">Failure Details</th>
           </tr>
         </thead>
         <tbody>
@@ -529,18 +540,22 @@ _ACCEPTANCE_TEMPLATE = _JINJA.from_string(
     <h2>逐扫描周期 I/O 时序轨迹<span class="en">Per-Scan Trace Timeline</span></h2>
     {% if has_traces %}
       {% for section in trace_sections %}
-      <details class="trace"{% if loop.first and section.rows %} open{% endif %}>
+      <details class="trace" open>
         <summary>
           <span class="mono">{{ section.test_case_id }}</span>
           {% if section.name %} · {{ section.name }}{% endif %}
           <span class="badge {{ section.verdict_class }} pill">{{ section.verdict }}</span>
+          {% if section.has_trace %}
           <span class="muted">({{ section.row_count }} scans)</span>
+          {% else %}
+          <span class="badge neutral pill">NO TRACE</span>
+          {% endif %}
         </summary>
-        {% if section.rows %}
+        {% if section.has_trace and section.rows %}
         <div class="table-scroll trace-body">
           <table class="grid trace-grid">
             <thead>
-              <tr><th>Scan</th><th>Timestamp (ms)</th><th>Inputs</th><th>Outputs</th><th>Assert</th></tr>
+              <tr><th scope="col">Scan</th><th scope="col">Timestamp (ms)</th><th scope="col">Inputs</th><th scope="col">Outputs</th><th scope="col">Assert</th></tr>
             </thead>
             <tbody>
             {% for row in section.rows %}
@@ -555,11 +570,16 @@ _ACCEPTANCE_TEMPLATE = _JINJA.from_string(
             </tbody>
           </table>
         </div>
-        {% else %}
+        {% elif section.has_trace %}
         <div class="trace-body"><p class="empty" style="padding:10px 12px">该用例没有记录到轨迹行。No trace rows recorded for this test case.</p></div>
+        {% else %}
+        <div class="trace-body"><p class="empty" style="padding:10px 12px">{{ section.note }}</p></div>
         {% endif %}
       </details>
       {% endfor %}
+      {% if not trace_sections and trace_message %}
+      <p class="empty">{{ trace_message }}</p>
+      {% endif %}
     {% else %}
     <p class="empty">本次导出未附带轨迹数据。No trace rows were attached to this export.</p>
     {% endif %}
@@ -570,6 +590,7 @@ _ACCEPTANCE_TEMPLATE = _JINJA.from_string(
   <div class="wrap">
     <p><strong>安全与认证边界声明 / Safety &amp; Certification Boundary</strong></p>
     <p>{{ disclaimer }}</p>
+    <p>边界与安全说明（离线报告内嵌声明，不依赖外部链接）：docs/safety-boundaries.md</p>
     <p class="mono">run_id={{ run_id }} · program_sha256={{ program_sha256 }} · scenario_sha256={{ scenario_sha256 }}</p>
   </div>
 </footer>
@@ -625,6 +646,20 @@ _QUALITY_TEMPLATE = _JINJA.from_string(
     </div>
   </section>
 
+  <section class="panel accent-{{ quality_status_class }}" aria-label="Quality gate status">
+    <h2>质量门禁判定<span class="en">Quality Gate Status</span></h2>
+    <div class="denom-formula">{{ quality_status }} — {{ quality_status_label }}</div>
+    {% if quality_failure_reasons %}
+    <ul class="fail-list">
+      {% for reason in quality_failure_reasons %}
+      <li class="fail-msg">{{ reason }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">参考程序通过，且无漏检、无不可判定、无声明不一致样本。</p>
+    {% endif %}
+  </section>
+
   <section class="panel" aria-label="Defect samples">
     <h2>缺陷样本逐项评估<span class="en">Defect Sample Evaluation</span></h2>
     {% if items %}
@@ -632,8 +667,8 @@ _QUALITY_TEMPLATE = _JINJA.from_string(
       <table class="grid">
         <thead>
           <tr>
-            <th>Sample ID</th><th>Name</th><th>File</th><th>Declared</th><th>Observed</th>
-            <th>Detected</th><th>Outcome</th><th>Failing Cases</th><th>First Failure / Diagnostics</th>
+            <th scope="col">Sample ID</th><th scope="col">Name</th><th scope="col">File</th><th scope="col">Source SHA-256</th><th scope="col">Declared</th><th scope="col">Observed</th>
+            <th scope="col">Detected</th><th scope="col">Outcome</th><th scope="col">Failing Cases</th><th scope="col">First Failure / Diagnostics</th>
           </tr>
         </thead>
         <tbody>
@@ -642,6 +677,7 @@ _QUALITY_TEMPLATE = _JINJA.from_string(
             <td class="mono">{{ item.sample_id }}</td>
             <td>{{ item.name }}</td>
             <td class="mono">{{ item.file }}</td>
+            <td class="mono">{{ item.source_sha256 }}</td>
             <td class="mono">{{ item.declared_category }}</td>
             <td class="mono">{{ item.observed_category }}</td>
             <td><span class="badge {{ item.detected_class }}">{{ item.detected_text }}</span></td>
@@ -678,7 +714,9 @@ _QUALITY_TEMPLATE = _JINJA.from_string(
   <div class="wrap">
     <p><strong>安全与认证边界声明 / Safety &amp; Certification Boundary</strong></p>
     <p>{{ disclaimer }}</p>
-    <p class="mono">scenario_id={{ scenario_id }} · backend={{ backend }}</p>
+    <p>边界与安全说明（离线报告内嵌声明，不依赖外部链接）：docs/safety-boundaries.md</p>
+    <p class="mono">run_id={{ run_id or "N/A" }} · created_at={{ created_at or "N/A" }} · scenario_sha256={{ scenario_sha256 or "N/A" }}</p>
+    <p class="mono">scenario_id={{ scenario_id }} · backend={{ backend }}{% if snapshot_dir %} · snapshot={{ snapshot_dir }}{% endif %}</p>
   </div>
 </footer>
 </body>
@@ -690,15 +728,14 @@ _QUALITY_TEMPLATE = _JINJA.from_string(
 # --------------------------------------------------------------------------- writers
 
 def _write_html(html_text: str, output_path: Path) -> Path:
-    target = Path(output_path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(html_text, encoding="utf-8", newline="\n")
-    return target
+    return atomic_write_text(Path(output_path), html_text)
 
 
 def _build_acceptance_view(
     report: ScenarioRunReport,
     traces: dict[str, list[ScanTraceRow]] | None,
+    *,
+    strict: bool = False,
 ) -> dict[str, Any]:
     outcome = report.outcome.value
     outcome_class = _OUTCOME_CLASS.get(outcome, "neutral")
@@ -782,17 +819,59 @@ def _build_acceptance_view(
             }
         )
 
-    has_traces = bool(traces)
+    trace_map = dict(traces or {})
+    if strict:
+        validate_trace_bundle(report, trace_map)
+    # Strict exports always render the trace panel: either verified per-case
+    # traces, per-case NO-TRACE markers, or the explicit "no cases executed"
+    # message.  Never fall back to the legacy "traces were not attached"
+    # wording when strict verification was requested.
+    has_traces = bool(trace_map) if not strict else True
     trace_sections: list[dict[str, Any]] = []
-    if traces:
+    if strict:
+        result_by_id = {r.test_case_id: r for r in report.test_results}
+        for result in report.test_results:
+            case_id = result.test_case_id
+            traced = case_requires_trace(result) and case_id in trace_map
+            rows = _coerce_rows(trace_map.get(case_id) or []) if traced else []
+            verdict = result.verdict.value
+            scan_flags = failed_scans.get(case_id, set())
+            trace_sections.append(
+                {
+                    "test_case_id": case_id,
+                    "name": result.name,
+                    "verdict": verdict,
+                    "verdict_class": _VERDICT_CLASS.get(verdict, "neutral"),
+                    "has_trace": traced,
+                    "row_count": len(rows) if traced else None,
+                    "trace_sha256": result.trace_sha256 if traced else None,
+                    "note": (
+                        ""
+                        if traced
+                        else "未记录轨迹证据（该用例未执行或无持久化轨迹）。"
+                        "No trace recorded for this test case: it was not executed or no trace evidence was persisted."
+                    ),
+                    "rows": [
+                        {
+                            "scan": row.scan,
+                            "timestamp_ms": row.timestamp_ms,
+                            "inputs_json": _fmt_json(row.inputs),
+                            "outputs_json": _fmt_json(row.outputs),
+                            "failed": row.scan in scan_flags,
+                        }
+                        for row in rows
+                    ],
+                }
+            )
+    elif trace_map:
         result_by_id = {r.test_case_id: r for r in report.test_results}
         ordered_ids: list[str] = [r.test_case_id for r in report.test_results]
         seen = set(ordered_ids)
-        ordered_ids.extend(sorted(cid for cid in traces if cid not in seen))
+        ordered_ids.extend(sorted(cid for cid in trace_map if cid not in seen))
         for case_id in ordered_ids:
-            if case_id not in traces:
+            if case_id not in trace_map:
                 continue
-            rows = _coerce_rows(traces[case_id])
+            rows = _coerce_rows(trace_map[case_id])
             result = result_by_id.get(case_id)
             verdict = result.verdict.value if result is not None else "INCONCLUSIVE"
             scan_flags = failed_scans.get(case_id, set())
@@ -802,7 +881,9 @@ def _build_acceptance_view(
                     "name": result.name if result is not None else "",
                     "verdict": verdict,
                     "verdict_class": _VERDICT_CLASS.get(verdict, "neutral"),
+                    "has_trace": True,
                     "row_count": len(rows),
+                    "trace_sha256": None,
                     "rows": [
                         {
                             "scan": row.scan,
@@ -829,6 +910,12 @@ def _build_acceptance_view(
         "test_results": test_results,
         "has_traces": has_traces,
         "trace_sections": trace_sections,
+        "trace_message": (
+            "本次运行没有可执行用例，因此没有产生轨迹证据（例如编译失败）。"
+            "No test cases executed, so no trace evidence exists for this run."
+            if strict and not trace_sections
+            else ""
+        ),
         "disclaimer": DISCLAIMER,
         "run_id": report.run_id,
         "program_sha256": report.program_sha256,
@@ -840,15 +927,22 @@ def export_html_report(
     report: ScenarioRunReport,
     output_path: Path,
     traces: dict[str, list[ScanTraceRow]] | None = None,
+    *,
+    strict: bool = False,
 ) -> Path:
     """Render a single-file, offline, auto-escaped HTML acceptance report."""
 
-    view = _build_acceptance_view(report, traces)
+    view = _build_acceptance_view(report, traces, strict=strict)
     html_text = _ACCEPTANCE_TEMPLATE.render(**view)
     return _write_html(html_text, output_path)
 
 
-def export_quality_html_report(report: TestQualityReport, output_path: Path) -> Path:
+def export_quality_html_report(
+    report: TestQualityReport,
+    output_path: Path,
+    *,
+    provenance: Mapping[str, Any] | None = None,
+) -> Path:
     """Render a single-file, offline, auto-escaped HTML test-quality report."""
 
     rate_text = "N/A"
@@ -863,7 +957,34 @@ def export_quality_html_report(report: TestQualityReport, output_path: Path) -> 
     else:
         tone = "bad"
 
+    prov: dict[str, Any] = dict(provenance or {})
+    run_id = prov.get("run_id")
+    created_at = prov.get("created_at")
+    scenario_sha256 = prov.get("scenario_sha256")
+    snapshot_dir = prov.get("snapshot_dir")
+    tool_version = prov.get("tool_version")
+    status = quality_status(report)
+    reasons = quality_failure_reasons(report)
+
     meta_cards: list[dict[str, Any]] = [
+        {
+            "label": "Run ID",
+            "value": run_id or "N/A",
+            "value_class": "mono",
+            "sub": "quality evaluation run identifier",
+        },
+        {
+            "label": "Created At",
+            "value": created_at or "N/A",
+            "value_class": "mono",
+            "sub": f"tool version {tool_version or 'N/A'}",
+        },
+        {
+            "label": "Scenario SHA-256",
+            "value": scenario_sha256 or "N/A",
+            "value_class": "mono",
+            "sub": "serialized scenario bundle digest",
+        },
         {"label": "Scenario ID", "value": report.scenario_id, "value_class": "mono", "sub": "test-quality evaluation"},
         {
             "label": "Backend",
@@ -933,6 +1054,7 @@ def export_quality_html_report(report: TestQualityReport, output_path: Path) -> 
                 "sample_id": item.sample_id,
                 "name": item.name,
                 "file": item.file,
+                "source_sha256": item.source_sha256,
                 "declared_category": item.declared_category.value,
                 "observed_category": item.observed_category.value,
                 "detected": detected,
@@ -959,6 +1081,15 @@ def export_quality_html_report(report: TestQualityReport, output_path: Path) -> 
         "disclaimer": DISCLAIMER,
         "scenario_id": report.scenario_id,
         "backend": f"{report.backend_name} {report.backend_version}",
+        "run_id": run_id,
+        "created_at": created_at,
+        "scenario_sha256": scenario_sha256,
+        "snapshot_dir": snapshot_dir,
+        "tool_version": tool_version,
+        "quality_status": status,
+        "quality_status_class": "ok" if status == "PASS" else "bad",
+        "quality_status_label": "质量门禁通过 · quality gate passed" if status == "PASS" else "质量门禁未通过 · quality gate failed",
+        "quality_failure_reasons": reasons,
     }
     html_text = _QUALITY_TEMPLATE.render(**view)
     return _write_html(html_text, output_path)

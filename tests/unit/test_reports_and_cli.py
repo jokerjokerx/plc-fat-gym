@@ -745,9 +745,9 @@ def test_cli_run_defective_program_exits_1_rejected(tmp_path: Path) -> None:
     payload = json.loads(result.stdout)
     assert payload["outcome"] == "REJECTED"
     assert payload["compilation_passed"] is True
-    assert payload["passed_cases"] == 6
+    assert payload["passed_cases"] == 5
     assert payload["total_cases"] == 7
-    assert payload["failed_cases"] == 1
+    assert payload["failed_cases"] == 2
     assert payload["first_failure"]["test_case_id"] == "tc05_sensor_fault_alarm"
     assert payload["first_failure"]["variable"] == "Conveyor"
     assert payload["first_failure"]["scan"] == 5
@@ -757,7 +757,7 @@ def test_cli_run_defective_program_exits_1_rejected(tmp_path: Path) -> None:
     html = html_path.read_text(encoding="utf-8")
     assert "REJECTED" in html
     assert "tc05_sensor_fault_alarm" in html
-    assert "6/7" in html
+    assert "5/7" in html
 
 
 def test_cli_run_text_mode_prints_console_report(tmp_path: Path) -> None:
@@ -860,22 +860,25 @@ def test_cli_compare_reports_fixes_between_runs(tmp_path: Path) -> None:
     assert payload["run_id_b"] == run_id_b
     assert payload["outcome_a"] == "REJECTED"
     assert payload["outcome_b"] == "ACCEPTED"
-    assert payload["passed_delta"] == 1
+    assert payload["passed_delta"] == 2
     assert payload["regressions"] == []
-    assert payload["fixes"] == ["tc05_sensor_fault_alarm"]
+    assert payload["fixes"] == ["tc05_sensor_fault_alarm", "tc06_fault_recovery"]
     comparisons = {item["test_case_id"]: item for item in payload["case_comparisons"]}
     assert comparisons["tc05_sensor_fault_alarm"]["status"] == "fixed"
     assert comparisons["tc05_sensor_fault_alarm"]["verdict_a"] == "FAIL"
     assert comparisons["tc05_sensor_fault_alarm"]["verdict_b"] == "PASS"
     assert comparisons["tc05_sensor_fault_alarm"]["trace_diff"]["identical"] is False
+    assert comparisons["tc06_fault_recovery"]["status"] == "fixed"
+    assert comparisons["tc06_fault_recovery"]["verdict_a"] == "FAIL"
+    assert comparisons["tc06_fault_recovery"]["verdict_b"] == "PASS"
     assert comparisons["tc01_normal_start"]["status"] == "unchanged_pass"
 
     compare_text = RUNNER.invoke(app, _cli(artifacts, "compare", run_id_a, run_id_b))
     assert compare_text.exit_code == 0
     text = _norm(compare_text.output)
     assert "Regressions: none" in text
-    assert "Fixes: tc05_sensor_fault_alarm" in text
-    assert "Passed delta: +1" in text
+    assert "Fixes: tc05_sensor_fault_alarm, tc06_fault_recovery" in text
+    assert "Passed delta: +2" in text
 
 
 def test_cli_report_exports_html_and_json_for_persisted_run(tmp_path: Path) -> None:

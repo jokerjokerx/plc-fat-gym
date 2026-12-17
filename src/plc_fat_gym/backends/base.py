@@ -10,7 +10,7 @@ from abc import ABC, abstractmethod
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .capabilities import BackendCapabilities
 
@@ -86,7 +86,14 @@ class ExecutionRequest(BaseModel):
     outputs: dict[str, IOVarSpec]
     stimulus: list[StimulusEvent] = Field(default_factory=list)
     seed: int = 42
-    timeout_seconds: float = 15.0
+    timeout_seconds: float = Field(
+        default=5.0,
+        description=(
+            "Wall-clock budget in seconds. The adapter may cap it further "
+            "(IronPLC caps at 5000 ms); the default is already the cap used by "
+            "the engine so no silent truncation happens."
+        ),
+    )
 
 
 class ScanTraceRow(BaseModel):
@@ -97,6 +104,20 @@ class ScanTraceRow(BaseModel):
     inputs: dict[str, Any] = Field(default_factory=dict)
     outputs: dict[str, Any] = Field(default_factory=dict)
     internals: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("scan")
+    @classmethod
+    def _validate_scan(cls, value: int) -> int:
+        if isinstance(value, bool) or value < 0:
+            raise ValueError("scan must be a non-negative integer")
+        return value
+
+    @field_validator("timestamp_ms")
+    @classmethod
+    def _validate_timestamp(cls, value: int) -> int:
+        if isinstance(value, bool) or value < 0:
+            raise ValueError("timestamp_ms must be a non-negative integer")
+        return value
 
 
 class BackendExecutionResult(BaseModel):
@@ -110,6 +131,7 @@ class BackendExecutionResult(BaseModel):
     completed_scans: int
     trace: list[ScanTraceRow] = Field(default_factory=list)
     diagnostics: list[Diagnostic] = Field(default_factory=list)
+    truncated: bool = False
 
 
 class BackendAdapter(ABC):

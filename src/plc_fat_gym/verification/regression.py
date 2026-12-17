@@ -60,6 +60,23 @@ class RegressionEngine:
     ) -> RegressionReport:
         """Compare ``report_a`` (baseline) with ``report_b`` (candidate)."""
 
+        if report_a.scenario_id != report_b.scenario_id:
+            raise ValueError(
+                "cannot compare runs from different scenarios: "
+                f"{report_a.scenario_id!r} vs {report_b.scenario_id!r}"
+            )
+        if report_a.scenario_sha256 != report_b.scenario_sha256:
+            raise ValueError(
+                "cannot compare runs bound to different scenario contents "
+                f"(scenario_sha256 {report_a.scenario_sha256!r} vs "
+                f"{report_b.scenario_sha256!r} for scenario {report_a.scenario_id!r})"
+            )
+        if report_a.scenario_version != report_b.scenario_version:
+            raise ValueError(
+                "cannot compare runs from different scenario schema versions: "
+                f"{report_a.scenario_version!r} vs {report_b.scenario_version!r}"
+            )
+
         results_a = {result.test_case_id: result for result in report_a.test_results}
         results_b = {result.test_case_id: result for result in report_b.test_results}
 

@@ -1,9 +1,9 @@
 # PLC-FAT-Gym 竞品与生态技术调研
 
 > **文档编号**: DOC-RESEARCH-001  
-> **状态**: 已调研（Wave 1）  
-> **调研日期**: 2026-12-16  
-> **调研与撰写**: Agent-1（工业 AI 基础设施调研与系统架构师）  
+> **状态**: 调研快照（2026-12-16）；实现落地与实测以 docs/backend-adapter.md、docs/architecture.md 为准
+> **调研日期**: 2026-12-16
+> **调研与撰写**: PLC-FAT-Gym 项目团队
 > **适用范围**: PLC-FAT-Gym 项目立项依据、许可证兼容性决策、差异化定位与 V0.1 后端选型
 
 ---
@@ -28,7 +28,7 @@
 
 - **[Observed]**：直接读取仓库元数据、源码、官方文档页面得到的事实，给出文件路径或 URL。
 - **[Inferred]**：由已观察事实推导出的工程判断，不声称已实测。
-- **[Assumed]**：未验证的实现假设，必须附带验证动作；本文所有建议在进入 V0.1 实现前均需由 2 号成员/测试用例实测确认。
+- **[Assumed]**：调研时未验证的实现假设，必须附带验证动作；V0.1 的已落地能力与实测结果见 docs/backend-adapter.md，未落地项见各文档的已知限制。
 
 ### 1.3 未获取或受限信息（如实记录）
 
@@ -38,7 +38,7 @@
 | `botrail` | GitHub 仓库存在（46 stars），仓库 `license.spdx_id = NOASSERTION`；官方 `docs/license.md` 明确为 source-available（PolyForm Small Business 1.0.0 / PolyForm Noncommercial 1.0.0 双选 + 商业许可），自 0.6.0 起**不是 OSI 开源软件**；PyPI 当前版本 0.15.0 | 仅作产品/API 设计参照；不引用其代码与文档正文 |
 | `salman` | 仓库可访问；README 明确 **v0.1.0, Pre-alpha**，创建于 2026-08-18，抓取时 0 stars/0 forks | 按早期项目评估；其文档声明了很多不在范围内的能力（无 UI、无 AI 层） |
 | `SemaPLC` | 仓库可访问；最新提交 `fea1b87`（2026-10-20）；README 链接的 arXiv 编号 2608.18565 属于 2026-08 预印本；论文全文未逐页审阅 | 以仓库 README、`sema-plc-tools/README.md`、`THIRD_PARTY_NOTICES.md` 为准 |
-| `ironplc` 的 MCP `run` 运行时字段 | 官方文档完整给出输入/返回；未能实机执行 `ironplcmcp` 验证返回 JSON 字段类型细节 | 架构层把它当作适配器需适配的外部契约；需 2 号成员在联调时实测 |
+| `ironplc` 的 MCP `run` 运行时字段 | 官方文档完整给出输入/返回；调研时未实机执行 `ironplcmcp` 验证返回 JSON 字段类型细节 | V0.1 已按真实工具链联调：MCP 字段与适配实现见 docs/backend-adapter.md 的 Observed 实测记录 |
 | 各付费/云产品（PLCSIM Advanced、CODESYS 等） | 本轮未做许可证或接口抓取，仅作为 V0.3/V0.4 预留概念 | 不写成事实性实现细节；架构层只定义扩展占位 |
 
 ---
@@ -186,7 +186,7 @@ README（`README.md`）描述 IronPLC 是 “An open-source toolchain and runtim
 - 如果 PLC-FAT-Gym 愿意引入一个 **Rust sidecar/bridge**（或由 native extension 封装），可以固定 IronPLC 某个 commit（MIT），使用 `ironplc-vm` + `ironplc-vm-variables`（+ `container`）加载候选程序生成的 `.iplc`，在每个扫描周期开始前通过 `Variable::write` 写入 `VAR_INPUT`/`%I`/可写全局，在执行后通过 `Variable::read` 读 `VAR_OUTPUT`/`%Q`/可观测全局，从而做到**真正的外部逐扫描周期输入注入**且不改候选源码。
 - 对独立候选 `PROGRAM` 的 `VAR_INPUT`，这正是 conformance harness 已经采用的方式；但是否支持 `%I` 地址写入（文档说“A variable located in `%I` has to go to the input image: written to the variable itself, it would be overwritten at the next input snapshot. The handle hides ...” — 见 spec §1.4）需按该 API 的 `Variable::write` 实现细节确认；如果写 `%I` 变量地址要走 input image 特殊路径，适配器必须在联调中验证。
 - 局限：需要 Rust 工具链与按 IronPLC 版本重新编译（版本 pin + 回归）；Value 类型范围受限（不支持结构/数组/FB 实例/引用）；单 program 实例（issue #1613）；当前 MCP stimuli 面未开放；IronPLC 的 API 日期新且可能变动（specs 2026-12）；跨平台构建与分发包体积需要额外工程处理。
-- 结论：**V0.1 若只允许 Python + MCP 进程边界，则应把“多源 ST 激励测试台（FUNCTION_BLOCK 契约）”作为主路径，并诚实通过 capability 协商标注逐周期外部注入的缺失；若 2 号成员愿意加 Rust sidecar，则优先把 `ironplc-vm-variables` 作为完整逐周期注入后端，但这应作为单独能力与测试门槛，而不是虚报为 MCP `run` 已经支持。**
+- 结论：**V0.1 若只允许 Python + MCP 进程边界，则应把“多源 ST 激励测试台（FUNCTION_BLOCK 契约）”作为主路径，并诚实通过 capability 协商标注逐周期外部注入的缺失；若后续增加 Rust sidecar，可再评估 `ironplc-vm-variables` 作为完整逐周期注入后端，但这应作为单独能力与测试门槛，而不是虚报为 MCP `run` 已经支持。** V0.1 实际选择编译型 IEC 61131-3 激励测试台，`supports_interactive_step_ipc=false`（见 docs/backend-adapter.md）。
 
 #### 2.1.9 可复用方式 / 许可证隔离
 
@@ -499,7 +499,7 @@ README（`README.md`）与 `sema-plc-tools/README.md`：
 | star / fork | 25185 / 4253 |
 | 语言 | Python |
 | created / pushed | 2024-09-24 / 2026-12-15 |
-| Python 要求 | README: Python 3.11+；安装 `pip install "mcp[cli]"` 或 `uv add "mcp[cli]"` |
+| Python 要求 | README: Python 3.11+；上游安装示例 `pip install "mcp[cli]"` / `uv add "mcp[cli]"`（本项目使用运行期依赖 `mcp>=2.0,<3`，见 pyproject.toml 与 uv.lock） |
 
 #### 2.9.2 v2 关键变化与 stdio / Schema / 测试机制 [Observed，README + docs]
 
@@ -530,7 +530,7 @@ README（`README.md`）与 `sema-plc-tools/README.md`：
 | **Botrail** | <https://github.com/botrail/botrail>；指南 <https://botrail.github.io/botrail/guides/virtual-commissioning/> | **source-available**（自 0.6.0：PolyForm Small Business 1.0.0 / PolyForm Noncommercial 1.0.0 双选；否则需 UnRobotics 商业许可）；**非 OSI 开源** | 机器人工作站运动规划/数字孪生（Python+Rust）；`pip install "botrail[vc]"` 0.15.0：`bt.vc.exchange`、PLCopen XML/ST 导出、`Session` loopback/replay/在线、Modbus TCP server/OPC UA client 链接、force/inject/break_on/record、`TestCase`/`run_fat`/expectations/interlock_tests/safety_tests、FatReport md/csv/json、timeline 证据；3D studio/USD | 虚拟调试/FAT 用例模型（moment/injection/expectation、offline vs online、n/a 处理、证据 timeline）概念高度重叠 | **不可作为开源代码复用**（许可限制）；只能学习概念并从零实现；若需商业/非商业引用须遵守 PolyForm 条款或商业许可 | 机器人 cell 领域 + 3D/USD/Studio 重型，不是通用 PLC ST 验收；无 YAML 开放案例库/JSON Schema/跨 runtime adapter/五态/Test Quality；依赖 pymodbus/asyncua/3D 栈；许可非开源 |
 | **IEC 61131-3 Conformance Traces** | <https://github.com/s-celles/iec61131-conformance>；站点 <https://s-celles.github.io/iec61131-conformance/> | **CC0-1.0** | 117 tests（99 有 conformant trace）；plain `.st` + 每扫描周期纯文本 expected I/O trace；8 runtimes pinned CI（IronPLC 88/99、matiec 87/99、OpenPLC's matiec 76/99、STruC++ 90/99、RuSTy 78/99、4diac 49/99、rk 81/99、truST 99/99）；simulated-clock harness；Lean 4 功能块模型；状态/Provenance/CoI 声明 | 逐周期 trace 差分测试方法论、跨 runtime 对齐、状态分类（ERROR/SAME/DIFFERS/implementation-defined）、simulated-clock harness；对本项目 Trace 格式与五态划分有直接启发 | CC0-1.0：可参考/复用测试素材（CC0 无版权限制；建议保留来源与 provenance 说明）；**注意 AI 生成 expected trace 的 provenance/准确性风险**，采用前需人工审核 | 只是 conformance test suite（语言语义级）；非工业 FAT 验收场景/案例库；无 Test Quality Engine/缺陷检出率；期望 trace 未完全对照标准原文（edition 2 部分审过，edition 3 未检查）；仅 99 个 conformant traces；无 MCP/SDK/后端协议/安全隔离框架 |
 | **IEC61131-3 ST/SCL Mutation Generator** | <https://github.com/mkabir13/IEC61131-3_ST_SCL_Mutation_Generator> | **无许可证**（无 LICENSE 文件；README 自述待添加） | 确定性、无 LLM 的 ST/SCL regex/offset 变异生成器；14 类算子；注释/字符串屏蔽；MATIEC→GCC(–coverage)→运行→GCOV 管线；Flask dashboard；DistinguishSearch；C-DET；CSV/JSON 日志；研究原型（CDAC, Lamar） | 变异测试/缺陷样本生成的概念；定时器/计数器/边沿/优先级等工业缺陷算子类别可作参考 | **不可复制代码/文本**（无许可）；只能作为概念/算子术语参考并独立实现；其方法教训用于说明严格分母必要性 | 启发式 regex/offset、无 AST、无 LLM；生成体部分不编译（作者自述）；located `%I/%Q` dump 不可靠、靠 printf markers；运行时 patch 多个 harness 缺陷；SCL 仅 cosmetic；MAIEC 依赖 GPL；无许可证；无本项目人工审核缺陷 corpus/等价与不可判定分类/测试质量指标 |
-| **MCP Python SDK** | <https://github.com/modelcontextprotocol/python-sdk> | **MIT** | 官方 Python MCP SDK；v2 `MCPServer`（原 FastMCP，v2 改名）；`@mcp.tool()` 类型注解→JSON Schema；stdio 默认 transport；Streamable HTTP/SSE；`Client` 支持 in-memory、stdio subprocess (`StdioServerParameters`)、HTTP；`Client(mcp, raise_exceptions=True)` 测试；`mcp dev/run/install`；Python 3.11+；文档/示例全部被 SDK 测试套件覆盖 | 本项目 MCP Server 接入层的实现基础（工具 schema、stdio、协议级集成测试） | MIT 兼容：依赖 mcp[cli] 并 pin 版本；注意 v2 API 改名与 2026-07-28 协议版本差异；核心不与 MCP 耦合（保持协议无关） | 仅是协议 SDK，不含 PLC 语义/验收场景/断言/测试质量；工具 annotations 只是 hints 非安全边界；FastMCP 旧资料与 v2 不同；版本/协议仍在快速演进 |
+| **MCP Python SDK** | <https://github.com/modelcontextprotocol/python-sdk> | **MIT** | 官方 Python MCP SDK；v2 `MCPServer`（原 FastMCP，v2 改名）；`@mcp.tool()` 类型注解→JSON Schema；stdio 默认 transport；Streamable HTTP/SSE；`Client` 支持 in-memory、stdio subprocess (`StdioServerParameters`)、HTTP；`Client(mcp, raise_exceptions=True)` 测试；`mcp dev/run/install`；Python 3.11+；文档/示例全部被 SDK 测试套件覆盖 | 本项目 MCP Server 接入层的实现基础（工具 schema、stdio、协议级集成测试） | MIT 兼容：运行期依赖 `mcp>=2.0,<3` 并按 `uv.lock` 锁定（2.3.0）；注意 v2 API 改名与 2026-07-28 协议版本差异；核心不与 MCP 耦合（保持协议无关） | 仅是协议 SDK，不含 PLC 语义/验收场景/断言/测试质量；工具 annotations 只是 hints 非安全边界；FastMCP 旧资料与 v2 不同；版本/协议仍在快速演进 |
 
 ---
 
@@ -593,7 +593,7 @@ README（`README.md`）与 `sema-plc-tools/README.md`：
 | Botrail | source-available（PolyForm SB/NC + commercial） | **不可** | 不复制代码/文档正文；仅吸收“TestCase/run_fat/offline-vs-online/证据 timeline/n-a 语义”等公开概念后从零实现 |
 | IEC conformance traces | CC0-1.0 | 可（无版权障碍） | 可作为 Trace 格式/测试用例参考；使用其期望 trace 前必须人工复核 AI provenance 与 edition 3 未检查风险 |
 | Mutation Generator | 无许可证 | **不可** | 仅参考 14 类算子类型与“变异噪声”教训；不得复制代码/README 文本入仓库 |
-| MCP Python SDK | MIT | **可** | 接入层依赖 `mcp[cli]`，pin 版本；使用 `MCPServer`（原 FastMCP）与 stdio；核心保持协议无关 |
+| MCP Python SDK | MIT | **可** | 接入层依赖 `mcp>=2.0,<3` 并按 `uv.lock` 锁定；使用 `MCPServer`（原 FastMCP）与 stdio；核心保持协议无关 |
 
 ---
 
@@ -617,7 +617,7 @@ README（`README.md`）与 `sema-plc-tools/README.md`：
 
 ---
 
-## 7. 对架构与后续 Wave 的输入结论
+## 7. 对架构与后续版本的输入结论
 
 1. **V0.1 后端选 IronPLC（MIT）**；先通过 `ironplcmcp`/`ironplcvm` 外部进程集成，明确 capability 协商：`run` 无逐扫描外部刺激参数；若需要真实逐周期外部输入，按 `docs/architecture.md` 的 Adapter Protocol 记 `UNSUPPORTED` 或实现 Rust 变量级 sidecar（`ironplc-vm-variables`）并单独标注。
 2. **开放 YAML 案例库与五态/证据链/测试质量引擎是差异化核心**；不要重复造编译器/MCP/基础运行时。

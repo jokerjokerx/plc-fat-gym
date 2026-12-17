@@ -9,6 +9,7 @@ difficulty: intermediate
 environment:
   simulation_only: true
   scan_interval_ms: 10
+  supported_scan_intervals: [10]
   duration_ms: 1500
   max_scans: 150
   dialect: iec61131-3-ed2
@@ -76,5 +77,5 @@ requirements:
     description: 堵塞急停与报警锁存：任意时刻 JamSensor=TRUE 立即紧急停止全部三条皮带（Belt1=Belt2=Belt3=FALSE，Running=FALSE）并锁存 Alarm=TRUE；JamSensor 恢复 FALSE 后 Alarm 保持 TRUE，直至满足复位条件。
     description_en: Jam trip and alarm latch - JamSensor=TRUE at any time immediately stops all three belts (Belt1=Belt2=Belt3=FALSE, Running=FALSE) and latches Alarm=TRUE; after JamSensor returns FALSE, Alarm stays TRUE until the reset condition is met.
   - id: R006
-    description: 故障恢复与重启：仅当 JamSensor=FALSE 且 Reset=TRUE 时清除 Alarm=FALSE 并回到全停待机态；Alarm=TRUE 或 JamSensor=TRUE 期间按 Reset 不生效、按 Start 不得启动任何皮带；复位后重新按 Start 可按 Belt3→Belt2→Belt1 的逆序完整重启。
-    description_en: Fault recovery and restart - only JamSensor=FALSE with Reset=TRUE clears Alarm=FALSE and returns to the all-stopped idle state; Reset is ignored while Alarm=TRUE or JamSensor=TRUE, and Start must not start any belt while the alarm is latched; after reset, a fresh Start performs the complete Belt3-to-Belt2-to-Belt1 reverse-order start.
+    description: 故障恢复与重启：仅当 JamSensor=FALSE 且 Reset=TRUE 时清除 Alarm=FALSE 并回到全停待机态；JamSensor=TRUE 期间按 Reset 不生效，Alarm=TRUE 期间按 Start 不得启动任何皮带；复位后重新按 Start 可按 Belt3→Belt2→Belt1 的逆序完整重启。
+    description_en: Fault recovery and restart - only JamSensor=FALSE with Reset=TRUE clears Alarm=FALSE and returns to the all-stopped idle state; Reset is ignored while JamSensor=TRUE, and Start must not start any belt while the alarm is latched; after reset, a fresh Start performs the complete Belt3-to-Belt2-to-Belt1 reverse-order start.

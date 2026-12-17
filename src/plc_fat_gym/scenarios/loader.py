@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
@@ -34,17 +35,58 @@ _SCENARIO_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 
 
 def _default_scenarios_dir() -> Path:
-    """Locate ``<project_root>/scenarios`` for the default loader configuration."""
+    """Locate the default scenarios directory.
+
+    Source checkouts use ``<project_root>/scenarios`` (or a ``scenarios``
+    directory found from the current working directory).  An installed wheel
+    has no project checkout next to it, so the packaged copy under
+    ``plc_fat_gym/_data/scenarios`` is used as the fallback.
+    """
 
     here = Path(__file__).resolve()
     for parent in here.parents:
-        if (parent / "pyproject.toml").is_file():
+        if (parent / "pyproject.toml").is_file() and (parent / "scenarios").is_dir():
             return parent / "scenarios"
     cwd = Path.cwd()
     for parent in (cwd, *cwd.parents):
-        if (parent / "pyproject.toml").is_file() or (parent / "scenarios").is_dir():
-            return parent / "scenarios"
+        candidate = parent / "scenarios"
+        if candidate.is_dir() and (
+            (parent / "pyproject.toml").is_file() or parent == cwd
+        ):
+            return candidate
+    packaged = _package_data_dir("scenarios")
+    if packaged is not None:
+        return packaged
     return cwd / "scenarios"
+
+
+def _package_data_dir(name: str) -> Path | None:
+    """Return the packaged ``plc_fat_gym/_data/<name>`` directory when present."""
+
+    try:
+        candidate = resources.files("plc_fat_gym").joinpath("_data", name)
+        if not candidate.is_dir():
+            return None
+    except (ImportError, ModuleNotFoundError, FileNotFoundError, AttributeError, TypeError):
+        return None
+
+    if isinstance(candidate, Path):
+        return candidate
+
+    # Non-filesystem Traversables (for example a zipimport wheel): materialize
+    # a private copy for the lifetime of the process.
+    try:
+        import atexit
+        import shutil
+        import tempfile
+
+        with resources.as_file(candidate) as extracted:
+            target = Path(tempfile.mkdtemp(prefix="plc-fat-gym-")) / name
+            shutil.copytree(extracted, target)
+        atexit.register(shutil.rmtree, target.parent, ignore_errors=True)
+        return target
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def _with_label(label: str, exc: ScenarioValidationError) -> ScenarioValidationError:

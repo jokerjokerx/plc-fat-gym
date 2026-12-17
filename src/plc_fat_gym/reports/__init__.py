@@ -11,6 +11,16 @@ Public surface::
 
 from __future__ import annotations
 
+from .evidence import (
+    ReportEvidenceError,
+    build_quality_provenance,
+    canonical_trace_sha256,
+    load_persisted_traces,
+    quality_exit_code,
+    quality_failure_reasons,
+    quality_status,
+    validate_trace_bundle,
+)
 from .html_report import (
     export_html_report,
     export_quality_html_report,
@@ -34,11 +44,19 @@ __all__ = [
     "DISCLAIMER_EN",
     "DISCLAIMER_ZH",
     "SCHEMA_VERSION",
+    "ReportEvidenceError",
     "build_trace_summary",
+    "build_quality_provenance",
+    "canonical_trace_sha256",
     "export_html_report",
     "export_json_report",
     "export_quality_html_report",
     "export_quality_json_report",
     "format_console_report",
+    "load_persisted_traces",
+    "quality_exit_code",
+    "quality_failure_reasons",
+    "quality_status",
     "trace_sha256",
+    "validate_trace_bundle",
 ]

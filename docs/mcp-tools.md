@@ -1,6 +1,7 @@
 # PLC-FAT-Gym MCP 工具参考
 
 > 适用实现：`src/plc_fat_gym/mcp_server/`（官方 MCP Python SDK **`mcp` 2.x**，`from mcp.server.mcpserver import MCPServer`）。
+> 版本约束：`pyproject.toml` 要求 `mcp>=2.0,<3`，`uv.lock` 锁定 2.3.0；代码依赖的 `mcp.server.mcpserver.MCPServer` 在 1.x 中不存在，因此 1.x 不受支持。
 > 传输方式：**仅 stdio**（`server.run(transport="stdio")`）。`stdout` 只承载 MCP JSON-RPC 帧，诊断日志不写 `stdout`。
 
 ## 0. 虚拟隔离与安全边界声明
@@ -156,7 +157,7 @@ cwd = "C:/path/to/plc-fat-gym"
 | `scan_interval_ms` | 1 – 10000 | `AcceptanceEngine._validate_scan_interval` |
 | 单用例扫描数 | ≤ 1000（`hard_max_scans`） | `ExecutionLimits.hard_max_scans` |
 | 单用例模拟时长 | ≤ 60000 ms | `ExecutionLimits.hard_max_duration_ms` |
-| 单次后端执行墙钟 | ≤ 15 s | `ExecutionLimits.wall_clock_timeout_s` |
+| 单次后端执行墙钟 | ≤ 5 s | `ExecutionLimits.wall_clock_timeout_s` |
 | 轨迹 JSONL 字节 | ≤ 8 MiB；超限终止并报 `limit_exceeded` / `UNSUPPORTED`，绝不静默截断 | `ExecutionLimits.max_trace_bytes` |
 | `get_trace.max_rows` | 默认 200；上限 1000；>1000 自动钳制并返回 `max_rows_clamped: true`；<1 返回 `invalid_argument` | `MAX_TRACE_ROWS` / `DEFAULT_TRACE_ROWS` |
 | `run_suite.items` | 1 – 50 项 | `MAX_SUITE_ITEMS` |
@@ -269,7 +270,7 @@ cwd = "C:/path/to/plc-fat-gym"
 | `source_code` | string | — | 候选 Structured Text |
 | `program_id` | string | `"candidate"` | 安全标识符，写入报告 |
 | `backend` | string | `"ironplc"` | 虚拟后端 id |
-| `scan_interval_ms` | int \| null | `null` | 覆盖场景扫描周期（1–10000）；`null` 用场景默认 / 用例覆盖值 |
+| `scan_interval_ms` | int \| null | `null` | 覆盖场景扫描周期（1–10000）；`null` 用场景默认 / 用例覆盖值。若场景 `environment.supported_scan_intervals` 非空，只允许列表内的周期；默认值、用例覆盖值与显式参数都会校验，不在列表内时拒绝（`invalid_argument`，CLI 退出码 2） |
 | `seed` | int | `42` | 确定性种子，记录在报告中 |
 | `test_case_ids` | string[] \| null | `null` | 仅运行指定用例；未知 id 返回 `invalid_argument` |
 
@@ -287,7 +288,7 @@ cwd = "C:/path/to/plc-fat-gym"
 |---|---|---|---|
 | `items` | array of object | — | 1–50 项；每项 `{"scenario_id": str, "source_code": str, "program_id"?: str}` |
 | `backend` | string | `"ironplc"` | 虚拟后端 id |
-| `scan_interval_ms` | int \| null | `null` | 统一覆盖扫描周期 |
+| `scan_interval_ms` | int \| null | `null` | 统一覆盖扫描周期；同样受 `environment.supported_scan_intervals` 约束 |
 | `seed` | int | `42` | 确定性种子 |
 
 - 返回：`ok`、`suite_id`、`backend_name`、`total_scenarios`、`accepted_scenarios`、`rejected_scenarios`、`results[]`。每个结果含 `run_id`、`scenario_id`、`program_id`、`outcome`、`accepted`、`passed_cases`、`total_cases`、`report`（完整 `ScenarioRunReport`）、`evidence`（同 `run_scenario`，含 HTML/JSON 报告路径）。
@@ -339,13 +340,14 @@ cwd = "C:/path/to/plc-fat-gym"
 |---|---|---|---|
 | `scenario_id` | string | — | 受管场景 id |
 | `backend` | string | `"ironplc"` | 虚拟后端 id |
-| `scan_interval_ms` | int \| null | `null` | 覆盖扫描周期 |
+| `scan_interval_ms` | int \| null | `null` | 覆盖扫描周期；同样受 `environment.supported_scan_intervals` 约束 |
 | `seed` | int | `42` | 确定性种子 |
 
 - 返回：`ok`、`scenario_id`、`backend_name`、`backend_version`、`detection_rate`（0–1 或 `null`）、`detection_rate_pct`（0–100 两位小数或 `null`）、`valid_non_equivalent_count`、`detected_count`、`missed_count`、`excluded_from_denominator`（`compile_error`、`equivalent_mutant`、`inconclusive`）、`report`（完整 `TestQualityReport`）。
 - 严格分母：**`DR = detected_count / valid_non_equivalent_count`**。只有被观测为 `valid_non_equivalent` 的样本进入分母；`compile_error`、`equivalent_mutant`、`inconclusive` 单独计数并剔除出分母，既不放大也不稀释检出率。分母为 0 时 `detection_rate = null`、`detection_rate_pct = null`。
-- `report.items[]`：`sample_id`、`file`、`name`、`source_sha256`、`declared_category`、`observed_category`、`detected`、`outcome`、`failing_test_cases[]`、`first_failure`、`diagnostics[]`。
-- 该工具不落盘（内部 `save_artifacts=False`）；如需 HTML/JSON 质量报告，使用 CLI `plc-fat-gym quality <scenario_id> --html`（写入 `artifacts/quality/<scenario_id>/quality_report.{json,html}`；JSON 顶层含 `denominator_policy` 与 `excluded_counts`）。
+- 观测优先于声明：编译失败 → `compile_error`（不检出，无论声明类别）；否则 `REJECTED` → `valid_non_equivalent`（检出，即使声明为 `equivalent_mutant` 或 `compile_error`）；否则 `ACCEPTED` 时，声明 `equivalent_mutant` → `equivalent_mutant`（不检出，全部用例通过作为等价证据），其他声明 → 漏检的 `valid_non_equivalent`；其余 `ERROR`/`UNSUPPORTED`/`INCONCLUSIVE` → `inconclusive`。声明 `compile_error` 但实际编译通过时按实际结局归类。
+- `report.items[]`：`sample_id`、`file`、`name`、`source_sha256`、`declared_category`、`observed_category`、`detected`、`outcome`、`failing_test_cases[]`、`first_failure`、`diagnostics[]`、`observed_case_ids[]`、`declaration_matches_observation`。`observed_case_ids` 是实际执行并观测到的用例 id；`declaration_matches_observation` 表示声明类别与观测类别是否一致。
+- 该工具不落盘（内部 `save_artifacts=False`）；如需 HTML/JSON 质量报告，使用 CLI `plc-fat-gym quality <scenario_id> --html`。CLI 会先写入不可变快照 `artifacts/quality/<scenario_id>/runs/<quality_run_id>/quality_report.json`（`--html` 时另有 `quality_report.html`），再写入兼容“latest”视图 `artifacts/quality/<scenario_id>/quality_report.{json,html}`；两者字节与 provenance 一致。JSON 顶层含 `denominator_policy`、`excluded_counts`、`provenance` 与 `artifacts` 路径。`quality` 退出码：0 = 质量门禁 PASS；1 = FAIL（参考程序未 ACCEPTED、漏检、inconclusive、声明与观测不一致或无有效 non-equivalent 缺陷）；参数/证据错误为 2。
 
 ## 8. 证据目录结构
 
@@ -358,8 +360,11 @@ artifacts/
 │   ├── trace.jsonl                    # 跨用例聚合轨迹（每行带 test_case_id）
 │   └── traces/<test_case_id>.jsonl    # 逐用例轨迹（逐行 SHA-256 可复算）
 └── quality/<scenario_id>/
-    ├── quality_report.json            # 严格分母测试质量 JSON
-    └── quality_report.html            # 测试质量 HTML（--html 时生成）
+    ├── quality_report.json            # 兼容 latest 视图：严格分母测试质量 JSON
+    ├── quality_report.html            # 兼容 latest 视图（--html 时生成）
+    └── runs/<quality_run_id>/
+        ├── quality_report.json        # 不可变快照：严格分母测试质量 JSON
+        └── quality_report.html        # 不可变快照（--html 时生成）
 ```
 
 `run_id` 形如 `motor_start_stop_001_20261217T063937357307_91b9e8db`，由场景 id + UTC 时间戳 + 随机 8 位十六进制组成，通过安全标识符校验后作为目录名。
@@ -394,7 +399,7 @@ uv run python -m plc_fat_gym.mcp_server   # 由 MCP 客户端经 stdin/stdout �
 - `quality motor_start_stop_001 --html`：`Detection rate: 100.00% (3/3 valid non-equivalent defects, missed=0)`；`Excluded from denominator: compile_error 1, equivalent_mutant 1, inconclusive 0`。
 - `create_mcp_server().list_tools()`：13 个工具，名称与上表一致；所有 description 含 `Simulation-only virtual PLC environment — no physical hardware access.`；全部 `input_schema.properties` 不含 `host/ip/port/url/endpoint`。
 - 真实 stdio 子进程：`initialize` 返回 `plc-fat-gym 0.1.0`，`tools/list` 13 个，`tools/call list_scenarios` 返回 5 个场景。
-- `uv run pytest --cov=plc_fat_gym --cov-report=term-missing`：129 passed，整体语句覆盖率 83%。
+- `uv run pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80`：2026-12-17 全量复跑 191 passed、语句覆盖率 84.05%，覆盖率门槛保持 80%（Python 3.12.13 + 真实 IronPLC v0.241.0）；测试数量随开发变化，以实际 `pytest --collect-only -q` 为准。
 
 ## 11. 常见错误排查
 
@@ -402,7 +407,7 @@ uv run python -m plc_fat_gym.mcp_server   # 由 MCP 客户端经 stdin/stdout �
 |---|---|---|
 | `error_type: scenario_validation_error` | 场景 id 非法/不存在，或场景 YAML 校验失败 | 先 `list_scenarios` 确认 id |
 | `error_type: sandbox_violation` | `run_id` / `test_case_id` 含 `..`、`/`、`\`、绝对路径、空格或控制字符；源码超 256 KiB | 使用受管 id 与规范源码 |
-| `error_type: invalid_argument` | `scan_interval_ms` 越界、`max_rows<1`、空的 `items`、`format` 非 `html/json/both`、未知后端 | 按第 6 节范围修正 |
+| `error_type: invalid_argument` | `scan_interval_ms` 越界或不在场景的 `supported_scan_intervals` 内、`max_rows<1`、空的 `items`、`format` 非 `html/json/both`、未知后端 | 按第 6 节范围与 `get_scenario.environment.supported_scan_intervals` 修正 |
 | `outcome: UNSUPPORTED` | 虚拟后端如实报告不支持（如不支持的能力或超出硬上限） | 查看 `report.compile_diagnostics` / `test_results[].diagnostics` 与 `list_backends.unsupported_features` |
 | `outcome: REJECTED` 且 `compilation_passed: false` | 编译失败（语法/类型错误） | 看 `compile_diagnostics`，先 `validate_program` / `compile_program` |
 | `outcome: REJECTED` 且 `compilation_passed: true` | 断言失败（编译通过 ≠ 功能正确） | 看 `first_failure` 与 `test_results[].failures` |

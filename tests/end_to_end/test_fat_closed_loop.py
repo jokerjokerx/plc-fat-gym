@@ -407,7 +407,7 @@ def test_minimal_fat_demo_script_exits_zero_with_closed_loop_evidence() -> None:
     output = (completed.stdout or "") + "\n" + (completed.stderr or "")
     assert completed.returncode == 0, output[-4000:]
     assert "PLC-FAT-Gym minimal closed-loop FAT demo" in output
-    assert "6/7 PASS" in output
+    assert "5/7 PASS" in output
     assert "REJECTED" in output
     assert "7/7 PASS" in output
     assert "ACCEPTED" in output

@@ -18,6 +18,24 @@
           "title": "Scan Interval Ms",
           "type": "integer"
         },
+        "supported_scan_intervals": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supported Scan Intervals"
+        },
         "duration_ms": {
           "default": 1000,
           "maximum": 60000,
@@ -81,6 +99,7 @@
       "description": "One PLC input or output variable exposed by a scenario.",
       "properties": {
         "type": {
+          "pattern": "^\\s*(?:[bB][oO][oO][lL]|[bB][yY][tT][eE]|[dD][iI][nN][tT]|[dD][wW][oO][rR][dD]|[iI][nN][tT]|[lL][iI][nN][tT]|[lL][rR][eE][aA][lL]|[lL][wW][oO][rR][dD]|[rR][eE][aA][lL]|[sS][iI][nN][tT]|[sS][tT][rR][iI][nN][gG]|[tT][iI][mM][eE]|[uU][dD][iI][nN][tT]|[uU][iI][nN][tT]|[uU][lL][iI][nN][tT]|[uU][sS][iI][nN][tT]|[wW][oO][rR][dD]|[wW][sS][tT][rR][iI][nN][gG])\\s*$",
           "title": "Type",
           "type": "string"
         },

@@ -1,0 +1,64 @@
+name: Bug report
+description: Report a reproducible defect in PLC-FAT-Gym.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please report vulnerabilities **privately** as described in `SECURITY.md`,
+        not in this public template. Do not paste real plant data, credentials, or production network details.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What went wrong, and what did you expect instead?
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: PLC-FAT-Gym version or commit
+      placeholder: v0.1.0 (2339096)
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, IronPLC version, and how PLC-FAT-Gym was installed.
+      placeholder: Windows 11, Python 3.12, IronPLC v0.241.0, editable install via uv
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Exact command or Python API call, scenario ID, and candidate program if relevant. Redact anything sensitive.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed output
+      description: Paste the relevant error, report excerpt, or artifact path. Avoid dumping the whole trace unless necessary.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: acknowledgements
+    attributes:
+      label: Pre-submission checks
+      options:
+        - label: I searched existing issues and did not find the same problem.
+          required: true
+        - label: This report uses only synthetic fixtures and does not contain real PLC, plant, or credential data.
+          required: true
+        - label: This is not a functional-safety claim or a request for certification.
+          required: true

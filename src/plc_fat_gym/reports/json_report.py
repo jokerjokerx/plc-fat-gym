@@ -9,16 +9,23 @@ runs.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 from ..backends.base import ScanTraceRow
-from ..trace.recorder import TraceRecorder
 from ..verification.assertions import ScenarioRunReport
 from ..verification.test_quality import TestQualityReport
+from .evidence import (
+    ReportEvidenceError,
+    atomic_write_text,
+    canonical_trace_sha256,
+    case_requires_trace,
+    quality_failure_reasons,
+    quality_status,
+    validate_trace_bundle,
+)
 
 SCHEMA_VERSION: str = "1.0"
 
@@ -47,49 +54,76 @@ def _console_safe(text: str) -> str:
     return _CONSOLE_CONTROL_RE.sub("?", text.replace("\r", " "))
 
 
-def _coerce_trace_rows(rows: Iterable[ScanTraceRow | dict[str, Any]]) -> list[ScanTraceRow]:
-    """Normalise trace rows (models or plain dicts) without mutating input."""
-
-    coerced: list[ScanTraceRow] = []
-    for row in rows:
-        if isinstance(row, ScanTraceRow):
-            coerced.append(row)
-        elif isinstance(row, dict):
-            coerced.append(ScanTraceRow.model_validate(row))
-        else:
-            raise TypeError(
-                f"trace rows must be ScanTraceRow or dict, got {type(row).__name__}"
-            )
-    return coerced
-
-
 def trace_sha256(rows: Iterable[ScanTraceRow | dict[str, Any]], test_case_id: str) -> str:
     """SHA-256 of the canonical per-case JSONL stream (matches trace files)."""
 
-    digest = hashlib.sha256()
-    for row in _coerce_trace_rows(rows):
-        line = TraceRecorder.serialize_row(row, test_case_id) + "\n"
-        digest.update(line.encode("utf-8"))
-    return digest.hexdigest()
+    return canonical_trace_sha256(list(rows), test_case_id)
 
 
 def build_trace_summary(
     report: ScenarioRunReport,
     traces: dict[str, list[ScanTraceRow]] | None,
+    *,
+    strict: bool = False,
 ) -> list[dict[str, Any]]:
-    """Build a deterministic per-test-case summary of attached trace rows."""
+    """Build a deterministic per-test-case summary of attached trace rows.
 
-    if not traces:
+    With ``strict=True`` the bundle is validated first, every test case gets
+    an entry, and cases without executed/persisted evidence are explicitly
+    marked ``has_trace: false`` (``row_count``/``trace_sha256`` are null)
+    instead of being silently omitted.
+    """
+
+    trace_map: dict[str, Any] = dict(traces or {})
+    if strict:
+        validate_trace_bundle(report, trace_map)
+        summary: list[dict[str, Any]] = []
+        for result in report.test_results:
+            case_id = result.test_case_id
+            if case_requires_trace(result) and case_id in trace_map:
+                rows = [row if isinstance(row, ScanTraceRow) else ScanTraceRow.model_validate(row) for row in trace_map[case_id]]
+                summary.append(
+                    {
+                        "test_case_id": case_id,
+                        "has_trace": True,
+                        "row_count": len(rows),
+                        "first_scan": rows[0].scan if rows else None,
+                        "last_scan": rows[-1].scan if rows else None,
+                        "first_timestamp_ms": rows[0].timestamp_ms if rows else None,
+                        "last_timestamp_ms": rows[-1].timestamp_ms if rows else None,
+                        "trace_sha256": trace_sha256(rows, case_id),
+                    }
+                )
+            else:
+                summary.append(
+                    {
+                        "test_case_id": case_id,
+                        "has_trace": False,
+                        "row_count": None,
+                        "first_scan": None,
+                        "last_scan": None,
+                        "first_timestamp_ms": None,
+                        "last_timestamp_ms": None,
+                        "trace_sha256": None,
+                        "note": "No trace recorded: this test case was not executed or produced no persisted trace evidence.",
+                    }
+                )
+        return summary
+
+    if not trace_map:
         return []
     ordered_ids: list[str] = [result.test_case_id for result in report.test_results]
     seen = set(ordered_ids)
-    ordered_ids.extend(sorted(case_id for case_id in traces if case_id not in seen))
+    ordered_ids.extend(sorted(case_id for case_id in trace_map if case_id not in seen))
 
-    summary: list[dict[str, Any]] = []
+    summary = []
     for case_id in ordered_ids:
-        if case_id not in traces:
+        if case_id not in trace_map:
             continue
-        rows = _coerce_trace_rows(traces[case_id] or [])
+        rows = [
+            row if isinstance(row, ScanTraceRow) else ScanTraceRow.model_validate(row)
+            for row in (trace_map[case_id] or [])
+        ]
         summary.append(
             {
                 "test_case_id": case_id,
@@ -106,48 +140,105 @@ def build_trace_summary(
 
 def _write_deterministic_json(payload: dict[str, Any], output_path: Path) -> Path:
     target = Path(output_path)
-    target.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False)
-    target.write_text(text + "\n", encoding="utf-8", newline="\n")
-    return target
+    return atomic_write_text(target, text + "\n")
 
 
 def export_json_report(
     report: ScenarioRunReport,
     output_path: Path,
     traces: dict[str, list[ScanTraceRow]] | None = None,
+    *,
+    strict: bool = False,
 ) -> Path:
     """Write a deterministic acceptance-evidence JSON report to ``output_path``.
 
-    The payload carries ``schema_version``, the virtual-only ``disclaimer``,
-    the complete ``ScenarioRunReport`` (hashes, backend, outcome, test results)
-    and, when ``traces`` is supplied, a per-test-case trace summary containing
-    row counts and canonical JSONL SHA-256 digests.
+    ``strict=True`` validates that the supplied traces are complete and match
+    ``completed_scans`` / ``trace_sha256`` for every test case; a missing or
+    corrupt trace raises :class:`ReportEvidenceError` and nothing is written.
     """
 
+    report_payload = report.model_dump(mode="json")
     payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "kind": "acceptance_run",
         "generated_by": "plc-fat-gym",
         "disclaimer": DISCLAIMER,
-        "report": report.model_dump(mode="json"),
+        "report": report_payload,
     }
-    # Also mirror the complete report fields at the top level so both
-    # ``data["report"]["outcome"]`` and ``data["outcome"]`` consumers work.
-    payload.update(payload["report"])
-    if traces is not None:
+    # Compatibility mirror: both ``data["outcome"]`` and
+    # ``data["report"]["outcome"]`` are supported.  Both views come from the
+    # same freshly-dumped dict, so they cannot drift within one export.
+    payload.update(report_payload)
+    if strict:
+        trace_map = traces or {}
+        validate_trace_bundle(report, trace_map)
+        summary = build_trace_summary(report, trace_map, strict=True)
+        payload["trace_summary"] = summary
+        payload["trace_integrity"] = {
+            "verified": True,
+            "checks": ["case_ownership", "row_count", "trace_sha256"],
+            "cases_with_trace": sum(1 for entry in summary if entry["has_trace"]),
+            "cases_without_trace": sum(1 for entry in summary if not entry["has_trace"]),
+            "missing_trace_cases": [],
+        }
+    elif traces is not None:
         payload["trace_summary"] = build_trace_summary(report, traces)
     return _write_deterministic_json(payload, output_path)
 
 
-def export_quality_json_report(report: TestQualityReport, output_path: Path) -> Path:
-    """Write a deterministic test-quality JSON report with explicit denominator policy."""
+def _default_provenance(provenance: Mapping[str, Any] | None) -> dict[str, Any]:
+    try:
+        from .. import __version__ as tool_version
+    except Exception:  # pragma: no cover - defensive
+        tool_version = "unknown"
+    prov: dict[str, Any] = {
+        "run_id": None,
+        "created_at": None,
+        "scenario_sha256": None,
+        "snapshot_dir": None,
+        "tool_version": tool_version,
+    }
+    if provenance:
+        prov.update({str(key): value for key, value in provenance.items()})
+    return prov
 
+
+def export_quality_json_report(
+    report: TestQualityReport,
+    output_path: Path,
+    *,
+    provenance: Mapping[str, Any] | None = None,
+) -> Path:
+    """Write a deterministic test-quality JSON report with provenance policy.
+
+    Provenance fields (``run_id``, ``created_at``, ``scenario_sha256`` and
+    ``snapshot_dir``) are supplied by the CLI/MCP caller; they are embedded in
+    both the top-level document and the nested ``report`` object.  The
+    top-level mirror of report fields is preserved for compatibility and is
+    derived from the same dict so the two views cannot diverge.
+    """
+
+    prov = _default_provenance(provenance)
+    report_payload = report.model_dump(mode="json")
+    report_payload.update(
+        {
+            "run_id": prov.get("run_id"),
+            "created_at": prov.get("created_at"),
+            "scenario_sha256": prov.get("scenario_sha256"),
+            "provenance": prov,
+            "quality_status": quality_status(report),
+            "quality_failure_reasons": quality_failure_reasons(report),
+        }
+    )
     payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "kind": "test_quality",
         "generated_by": "plc-fat-gym",
         "disclaimer": DISCLAIMER,
+        "provenance": prov,
+        "quality_status": quality_status(report),
+        "quality_failure_reasons": quality_failure_reasons(report),
         "denominator_policy": {
             "metric": "detection_rate",
             "formula": "DR = detected_count / valid_non_equivalent_count",
@@ -164,10 +255,9 @@ def export_quality_json_report(report: TestQualityReport, output_path: Path) -> 
             "equivalent_mutant": report.equivalent_mutant_count,
             "inconclusive": report.inconclusive_count,
         },
-        "report": report.model_dump(mode="json"),
+        "report": report_payload,
     }
-    # Mirror report fields at the top level for both access styles.
-    payload.update(payload["report"])
+    payload.update(report_payload)
     return _write_deterministic_json(payload, output_path)
 
 

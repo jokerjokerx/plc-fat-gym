@@ -351,6 +351,12 @@ class ScenarioValidator:
         requirement_ids = {requirement.id for requirement in spec.requirements}
         max_scans = spec.environment.effective_max_scans
 
+        if suite.scenario_id is not None and suite.scenario_id != spec.id:
+            errors.append(
+                f"scenario_id: test suite declares scenario_id {suite.scenario_id!r}, "
+                f"but scenario.yaml declares {spec.id!r}"
+            )
+
         for case in suite.test_cases:
             previous_scan: int | None = None
             for index, step in enumerate(case.steps):
@@ -367,6 +373,13 @@ class ScenarioValidator:
                             f"{location}.expect: unknown output {key!r} "
                             f"(allowed: {', '.join(sorted(output_names))})"
                         )
+                if isinstance(step.tolerance, dict):
+                    for key in step.tolerance:
+                        if key not in output_names:
+                            errors.append(
+                                f"{location}.tolerance: unknown output {key!r} "
+                                f"(allowed: {', '.join(sorted(output_names))})"
+                            )
                 if previous_scan is not None and step.scan <= previous_scan:
                     errors.append(
                         f"{location}.scan: scan indices must be strictly increasing "

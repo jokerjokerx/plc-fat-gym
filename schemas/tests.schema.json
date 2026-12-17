@@ -106,11 +106,13 @@
           "anyOf": [
             {
               "additionalProperties": {
+                "minimum": 0.0,
                 "type": "number"
               },
               "type": "object"
             },
             {
+              "minimum": 0.0,
               "type": "number"
             },
             {

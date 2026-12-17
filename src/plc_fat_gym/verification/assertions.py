@@ -81,6 +81,7 @@ class TestCaseResult(BaseModel):
     trace_path: str | None = None
     trace_sha256: str | None = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
+    truncated: bool = False
 
 
 class ScenarioRunReport(BaseModel):
@@ -90,7 +91,13 @@ class ScenarioRunReport(BaseModel):
     created_at: str
     scenario_id: str
     scenario_name: str
-    scenario_version: str = "1.0"
+    scenario_version: str = Field(
+        default="1.0",
+        description=(
+            "Scenario schema version. Scenario files carry no independent version field; "
+            "schema_version is the single source of truth."
+        ),
+    )
     scenario_sha256: str
     program_id: str
     program_sha256: str
@@ -100,6 +107,7 @@ class ScenarioRunReport(BaseModel):
     seed: int
     compilation_passed: bool
     compile_diagnostics: list[Diagnostic] = Field(default_factory=list)
+    run_diagnostics: list[Diagnostic] = Field(default_factory=list)
     total_cases: int
     passed_cases: int
     failed_cases: int
@@ -182,6 +190,32 @@ class AssertionEngine:
             return TestCaseResult(verdict=Verdict.FAIL, **common)
         if status != "OK":
             return TestCaseResult(verdict=Verdict.ERROR, **common)
+
+        if exec_result.truncated:
+            # A truncated/incomplete trace can never be assertion-clean: the rows
+            # that are missing were not evaluated, so PASS would be a false accept.
+            truncated_failure = AssertionFailure(
+                test_case_id=test_case.id,
+                scan=max((row.scan for row in exec_result.trace), default=0),
+                timestamp_ms=None,
+                variable="*",
+                expected=None,
+                actual=len(exec_result.trace),
+                var_type="TRACE",
+                tolerance=None,
+                message=(
+                    f"execution trace is truncated/incomplete "
+                    f"({len(exec_result.trace)} row(s), completed_scans="
+                    f"{exec_result.completed_scans}); assertions cannot be accepted"
+                ),
+            )
+            return TestCaseResult(
+                verdict=Verdict.ERROR,
+                failures=[truncated_failure],
+                first_failure=truncated_failure,
+                truncated=True,
+                **common,
+            )
 
         rows_by_scan: dict[int, ScanTraceRow] = {}
         for row in exec_result.trace:
@@ -320,6 +354,10 @@ class AssertionEngine:
             return AcceptanceOutcome.UNSUPPORTED
         if Verdict.FAIL in verdicts:
             return AcceptanceOutcome.REJECTED
+        # Truncation is an execution-completeness failure independent of the
+        # per-case verdict booleans: never let it aggregate to ACCEPTED.
+        if any(result.truncated for result in case_results):
+            return AcceptanceOutcome.ERROR
         if Verdict.ERROR in verdicts:
             return AcceptanceOutcome.ERROR
         if Verdict.INCONCLUSIVE in verdicts:

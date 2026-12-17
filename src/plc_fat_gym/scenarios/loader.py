@@ -32,6 +32,7 @@ from .schema import (
 from .validator import ScenarioValidationError, ScenarioValidator, safe_load_yaml_no_duplicates
 
 _SCENARIO_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
+MAX_SCENARIO_FILE_BYTES = 1024 * 1024
 
 
 def _default_scenarios_dir() -> Path:
@@ -96,6 +97,14 @@ def _with_label(label: str, exc: ScenarioValidationError) -> ScenarioValidationE
 
 
 def _read_text(path: Path) -> str:
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        message = f"failed to read {path}: {exc}"
+        raise ScenarioValidationError(message, [message]) from exc
+    if size > MAX_SCENARIO_FILE_BYTES:
+        message = f"file exceeds the {MAX_SCENARIO_FILE_BYTES}-byte limit ({size} bytes): {path}"
+        raise ScenarioValidationError(message, [message])
     try:
         return path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -238,6 +247,11 @@ class ScenarioLoader:
         return root / scenario_id
 
     def _load_bundle_from_dir(self, scenario_dir: Path) -> ScenarioBundle:
+        root_resolved = self.scenarios_dir.resolve()
+        scenario_resolved = scenario_dir.resolve()
+        if scenario_resolved == root_resolved or scenario_resolved.parent != root_resolved:
+            message = f"scenario directory resolves outside scenarios directory: {scenario_dir}"
+            raise ScenarioValidationError(message, [message])
         scenario_path = scenario_dir / "scenario.yaml"
         tests_path = scenario_dir / "tests.yaml"
         missing = [path for path in (scenario_path, tests_path) if not path.is_file()]
@@ -248,6 +262,8 @@ class ScenarioLoader:
             raise ScenarioValidationError(
                 "invalid scenario directory: " + "; ".join(errors), errors
             )
+        self._contained_file(scenario_path, scenario_dir, "scenario.yaml")
+        self._contained_file(tests_path, scenario_dir, "tests.yaml")
 
         scenario_text = _read_text(scenario_path)
         scenario_data = _parse_yaml(scenario_text, "scenario.yaml")
@@ -264,13 +280,19 @@ class ScenarioLoader:
             raise _with_label("tests.yaml", exc) from exc
 
         reference_path = scenario_dir / "reference.st"
-        reference_source = _read_text(reference_path) if reference_path.is_file() else None
+        reference_source = None
+        if reference_path.is_file():
+            self._contained_file(reference_path, scenario_dir, "reference.st")
+            reference_source = _read_text(reference_path)
 
         manifest_path = scenario_dir / "defective_examples" / "manifest.yaml"
         manifest_text: str | None = None
         defects_manifest: DefectsManifest | None = None
         defective_sources: dict[str, str] = {}
         if manifest_path.is_file():
+            self._contained_file(
+                manifest_path, scenario_dir, "defective_examples/manifest.yaml"
+            )
             manifest_text = _read_text(manifest_path)
             manifest_data = _parse_yaml(manifest_text, "defective_examples/manifest.yaml")
             try:
@@ -319,6 +341,17 @@ class ScenarioLoader:
             defects_manifest=defects_manifest,
             defective_sources=defective_sources,
         )
+
+    @staticmethod
+    def _contained_file(path: Path, base: Path, label: str) -> Path:
+        base_resolved = base.resolve()
+        resolved = path.resolve()
+        if resolved == base_resolved or not resolved.is_relative_to(base_resolved):
+            errors = [f"{label} resolves outside scenario directory: {path}"]
+            raise ScenarioValidationError(
+                "invalid scenario file path: " + "; ".join(errors), errors
+            )
+        return path
 
 
 __all__ = ["ScenarioLoader"]

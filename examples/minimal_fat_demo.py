@@ -4,7 +4,7 @@
 Flow:
   1. Submit the defective program ``missing_sensor_fault_handler.st`` for
      scenario ``conveyor_sorting_001`` -> all test cases run on IronPLC ->
-     6/7 PASS, Result: REJECTED, with the first failing scan/signal shown.
+     5/7 PASS, Result: REJECTED, with the first failing scan/signal shown.
   2. Submit the fixed ``reference.st`` -> all test cases run on IronPLC ->
      7/7 PASS, Result: ACCEPTED.
 
@@ -71,6 +71,24 @@ def _io_specs(items: dict[str, Any]) -> dict[str, IOVarSpec]:
     }
 
 
+def _configure_stdio() -> None:
+    """Make console output printable on legacy Windows consoles and CI pipes."""
+
+    for stream in (sys.stdout, sys.stderr):
+        encoding = getattr(stream, "encoding", None)
+        reconfigure = getattr(stream, "reconfigure", None)
+        if not encoding or not callable(reconfigure):
+            continue
+        normalised = encoding.lower().replace("-", "").replace("_", "")
+        if normalised == "utf8":
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (OSError, ValueError):
+            # Capture objects and replaced streams may not support reconfiguration.
+            pass
+
+
 def _run_case(
     backend: BackendAdapter,
     compiled: CompiledProgram,
@@ -90,7 +108,7 @@ def _run_case(
             if step.set
         ],
         seed=42,
-        timeout_seconds=15.0,
+        timeout_seconds=5.0,
     )
     backend.reset()
     result = backend.execute(compiled, request)
@@ -183,6 +201,7 @@ def print_section(title: str, report: EvaluationReport) -> None:
 
 
 def main() -> int:
+    _configure_stdio()
     scenario_dir = ROOT / "scenarios" / SCENARIO_ID
     loader = ScenarioLoader(ROOT / "scenarios")
     bundle = loader.load_scenario(SCENARIO_ID)

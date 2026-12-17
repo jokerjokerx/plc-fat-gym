@@ -54,7 +54,12 @@ MAX_ERROR_MESSAGE_CHARS: int = 600
 
 F = TypeVar("F", bound=Callable[..., dict[str, Any]])
 
-_PATH_TOKEN_RE = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\)[^\s:'\"<>|]+")
+# Redact Windows drive / UNC paths and POSIX absolute paths from error text.
+# Relative paths and URLs without a leading slash are left alone.
+_PATH_TOKEN_RE = re.compile(
+    r"(?<![\w:/])(?:[A-Za-z]:[\\/]|\\\\)[^\s:'\"<>|]+"
+    r"|(?<![\w:/])/(?!/)[^\s:'\"<>|]+"
+)
 _TRUNCATION_MARKER = "…(truncated)"
 _METADATA_SKIP_KEYS = frozenset(
     {"composed_source", "composedSource", "source_code", "raw_source", "candidate_source"}

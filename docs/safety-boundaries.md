@@ -65,12 +65,12 @@
 
 | 威胁 | 当前控制（V0.1） | 残余缺口/说明 |
 |---|---|---|
-| 路径穿越/任意文件读取 | 场景/用例/样本 ID 与文件名白名单；候选只通过受控源副本进入会话；见 `scenarios/schema.py`、`scenarios/validator.py`、`core/session.py` 与场景包；负向测试覆盖 `../`、绝对路径、盘符、保留设备名 | Python 进程内校验，不是内核级沙箱；符号链接竞态未做专用测试 |
-| 沙箱逃逸/宿主访问 | 每次运行独立临时目录与运行标识；候选以复制方式落盘于会话内；子进程工作目录在会话内；结束后清理；子进程环境由适配层构造，不注入测试凭据 | 子进程仍以同一用户运行，可访问该用户可读的宿主文件；这是本地单用户工具的已知限制；不使用 OS 容器/虚拟机隔离 IronPLC 进程 |
-| 无限循环/长时间运行 | `ExecutionLimits` 硬上限 1,000 扫描、60,000 ms 仿真时长、15.0 s 墙钟超时；引擎与 MCP 客户端在超时后终止调用；超时记为 `TIMEOUT`→`ERROR`；超出扫描/时长上限的能力协商返回 `UNSUPPORTED` | 候选代码仍在 IronPLC 进程内执行；极端内存耗尽可能先于墙钟超时导致子进程被杀，需由部署层资源限制兜底 |
+| 路径穿越/任意文件读取 | 场景/用例/样本 ID 与文件名白名单；候选只通过受控源副本进入会话；场景包加载时对 `scenario.yaml`、`tests.yaml`、`reference.st`、清单/缺陷样本做目录包含校验并拒绝符号链接越界；见 `scenarios/schema.py`、`scenarios/validator.py`、`scenarios/loader.py`、`core/session.py`；负向测试覆盖 `../`、绝对路径、盘符、保留设备名与符号链接越界 | Python 进程内校验，不是内核级沙箱；文件解析与使用之间仍有 TOCTOU 竞态残余 |
+| 沙箱逃逸/宿主访问 | 每次运行独立临时目录与运行标识；候选以复制方式落盘于会话内；子进程工作目录在会话内；结束后清理；IronPLC 子进程环境由适配层按白名单构造（不继承全量宿主环境、不注入测试凭据），`TEMP`/`TMP`/`TMPDIR` 指向会话目录 | 子进程仍以同一用户运行，可访问该用户可读的宿主文件；这是本地单用户工具的已知限制；不使用 OS 容器/虚拟机隔离 IronPLC 进程 |
+| 无限循环/长时间运行 | `ExecutionLimits` 硬上限 1,000 扫描、60,000 ms 仿真时长、5.0 s 墙钟超时；引擎与 MCP 客户端在超时后终止调用并清理进程组；超时记为 `TIMEOUT`→`ERROR`；超出扫描/时长上限的能力协商返回 `UNSUPPORTED` | 候选代码仍在 IronPLC 进程内执行；极端内存耗尽可能先于墙钟超时导致子进程被杀，需由部署层资源限制兜底 |
 | 运行时 trap/异常 | 后端把编译/运行诊断转为结构化 `Diagnostic` 与 `BackendExecutionResult`；框架不因候选错误崩溃；结果映射为 `ERROR`/`UNSUPPORTED`/`REJECTED` | 依赖 IronPLC 自身健壮性；上游缺陷按第三方问题跟踪 |
 | 资源耗尽/内存炸弹 | 源码 ≤256 KiB；trace ≤1,000 行、8 MiB；变量 ≤64；仿真时长/扫描/墙钟硬上限；工具返回对 trace 行数与错误文本有界 | V0.1 不设置 cgroup/RLIMIT 级内存上限；大数组/字符串在编译/执行中的内存占用由 IronPLC 进程与部署环境约束 |
-| 输出/日志 Flood | `TraceRecorder` 按字节累计并在超限时抛 `TraceLimitExceeded`；MCP 工具返回限制 trace 行数并截断错误文本；HTML/JSON 报告有界；不把截断的 trace 当作完整证据通过 | 未实现独立的 2 MiB 适配器 stdout/stderr 捕获上限；依赖 MCP 客户端与进程行为 |
+| 输出/日志 Flood | `TraceRecorder` 按字节累计并在超限时抛 `TraceLimitExceeded`；MCP 客户端 stdout 单行上限 8 MiB、内部队列上限 8 条，超限或超时会终止并重启 MCP 子进程；MCP 工具返回限制 trace 行数并截断错误文本；HTML/JSON 报告有界；不把截断的 trace 当作完整证据通过 | MCP stderr 只保留最近 40 行尾部用于诊断，单行不设独立上限；依赖进程资源限制兜底 |
 | 非法编译产物/轨迹注入 | trace 由引擎按结构化字段生成并 schema 校验；JSON 输出结构化；HTML 对所有不可信字符串转义且自包含；报告无外部资源/脚本 | 控制台与诊断可能回显受控长度的候选文本，使用方须视为不可信数据（见 SECURITY.md） |
 | 并发/会话串扰 | 每次运行独立会话、每用例 `backend.reset()`、每次运行 `close()` 释放 MCP 子进程与临时目录；不共享跨运行可变全局状态 | 未宣称并发多租户安全；MCP stdio 为单操作者本地进程 |
 | 供应链/依赖风险 | `uv.lock` 锁定依赖；IronPLC v0.241.0 固定版本；Docker/CI 校验发布资产（Linux SHA-256、Windows SHA-512）；CI 静态护栏禁止新增网络/PLC 依赖 | GitHub Actions 仍按 tag 引用（未按 commit SHA pin），可重复性风险记录于 SECURITY.md |
@@ -86,9 +86,9 @@
 | 最大仿真时长 | 场景 `environment.scan_interval_ms`（1–10000）与 `environment.duration_ms`（1–60000）；`ExecutionLimits.hard_max_duration_ms = 60000`；候选用例不得超出场景/引擎上限 |
 | 最大扫描周期数 | 场景 `environment.max_scans ≤ 1000`（缺省 `min(1000, max(1, duration_ms // scan_interval_ms))`）；`ExecutionLimits.hard_max_scans = 1000`；IronPLC MCP 上限 1,000 trace samples；超出扫描/时长上限的用例返回 `UNSUPPORTED` |
 | 扫描周期选择 | 优先级：显式 API/CLI 参数 > 用例 `scan_interval_ms` > 场景 `environment.scan_interval_ms`；若场景声明 `supported_scan_intervals` 非空，显式周期必须属于该列表，否则明确报错并以非零状态退出，绝不静默重解释为 `REJECTED` |
-| 墙钟超时强杀 | `ExecutionLimits.wall_clock_timeout_s = 15.0`（可配置，>0 且 ≤120 s）；`ExecutionRequest.timeout_seconds` 默认 15.0；超时终止后端调用/子进程并记 `TIMEOUT`；IronPLC 服务端另有 5,000 ms 墙钟上限 |
+| 墙钟超时强杀 | `ExecutionLimits.wall_clock_timeout_s = 5.0`（可配置，>0 且 ≤5.0 s）；`ExecutionRequest.timeout_seconds` 默认 5.0；超时终止后端调用/子进程并记 `TIMEOUT`；IronPLC 服务端另有 5,000 ms 墙钟上限 |
 | 输出轨迹大小上限 | `ExecutionLimits.max_trace_bytes = 8 MiB`；`TraceRecorder` 逐行累计，超限抛 `TraceLimitExceeded` 并按错误/限流结果处理；不得截断后当完整证据 |
-| 适配器/工具输出 | MCP 工具限制单次返回的 trace 行数（默认/上限见 `mcp_server/tools.py`）并截断错误文本；诊断列表与单条消息有长度边界（最长错误文本 600 字符）；不实现独立 stdout 字节上限 |
+| 适配器/工具输出 | MCP 客户端限制 stdout 单行 8 MiB 与响应队列 8 条；MCP 工具限制单次返回的 trace 行数（默认/上限见 `mcp_server/tools.py`）并截断错误文本；诊断列表与单条消息有长度边界（最长错误文本 600 字符）；stderr 仅保留最近 40 行尾部 |
 | 文件访问隔离 | 候选以只读源副本进入会话；子进程 cwd 在会话内；不挂载宿主目录；不接入真实 I/O；会话结束由 `close()` 释放 |
 | 清理与孤儿进程 | 成功/失败/取消后都在 finally 调用后端 `close()` 与临时目录清理；IronPLC 子进程由 MCP 客户端关闭；清理测试见 `tests/unit/test_core_and_verification.py` |
 | 访问审计 | 运行产物 `artifacts/<run_id>/result.json` 记录 run_id、场景/候选 SHA-256 指纹、逐用例结果与终止原因/诊断；不记录宿主敏感路径或凭据；证据内容可被 MCP 工具读取 |
@@ -167,7 +167,7 @@ English version (for README / MCP tool descriptions / HTML footer):
 | 安全条款 | 实现落点 | 现有证据 / 残余缺口 |
 |---|---|---|
 | 纯虚拟后端 allowlist / 无目标参数 | `src/plc_fat_gym/backends/__init__.py`（`_AVAILABLE_BACKENDS = ("ironplc",)`，未知 id 抛错）；`backends/ironplc.py` 仅本地 stdio；`cli.py`、`mcp_server/` 的 schema | `tests/unit/test_core_and_verification.py`（registry/schema）；`tests/unit/test_reports_and_cli.py`（CLI 无 `--host/--ip/--port/--url/--endpoint` 负向）；`tests/unit/test_mcp_tools_service.py`、`tests/integration/test_mcp_protocol.py`；未做 OS 级网络监控 |
-| 防路径穿越、独立会话 | `scenarios/schema.py`、`scenarios/validator.py`、`scenarios/loader.py`；`core/session.py` | `tests/unit/test_core_and_verification.py` 覆盖穿越、绝对路径、源码大小、会话清理；无符号链接竞态/内核级逃逸测试 |
+| 防路径穿越、独立会话 | `scenarios/schema.py`、`scenarios/validator.py`、`scenarios/loader.py`；`core/session.py` | `tests/unit/test_core_and_verification.py` 覆盖穿越、绝对路径、源码大小、会话清理；`tests/unit/test_review_audit_fixes.py` 覆盖符号链接越界、YAML 大小/别名上限；无内核级逃逸测试，TOCTOU 竞态仍属残余 |
 | 仿真时长/扫描数/墙钟/输出上限 | `core/session.py`（`ExecutionLimits`）、`core/engine.py`、`trace/recorder.py`、`backends/ironplc.py` | `tests/unit/test_core_and_verification.py`、`tests/unit/test_properties.py`、`tests/integration/test_ironplc_backend.py`；无 cgroup/RLIMIT 测试 |
 | 能力协商（不伪造支持） | `backends/capabilities.py`、`backends/ironplc.py`（`supports_interactive_step_ipc=false` 等）；V0.1 无 stub 后端 | `tests/integration/test_ironplc_backend.py`；`tests/integration/test_review_test_fixes.py`（review 修复回归）；未来后端的 stub 合同尚未定义 |
 | 输出消毒/HTML 转义/自包含报告 | `reports/html_report.py`、`reports/json_report.py`、`mcp_server/tools.py` | `tests/unit/test_reports_and_cli.py` 检查无 `<script>`/外链、转义与控制字符；MCP 结果字段由 `test_mcp_tools_service.py` 覆盖 |

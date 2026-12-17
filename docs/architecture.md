@@ -204,7 +204,7 @@ IPC is reported unsupported (`supports_interactive_step_ipc = false`). See
 | IronPLC MCP execute limits | 1,000 trace samples, 64 tracked variables, 60,000 ms simulated time, 5,000 ms server wall clock |
 | `ExecutionLimits.hard_max_scans` | 1,000 scans |
 | `ExecutionLimits.hard_max_duration_ms` | 60,000 ms |
-| `ExecutionLimits.wall_clock_timeout_s` | 15.0 s default (configurable, >0 and <=120 s) |
+| `ExecutionLimits.wall_clock_timeout_s` | 5.0 s default (configurable, >0 and <=5.0 s) |
 | `ExecutionLimits.max_trace_bytes` | 8 MiB |
 | `ExecutionLimits.max_source_bytes` | 256 KiB |
 | Backend variable/trace rendering | elementary types only; structs, arrays, FB instances, and references are not rendered |
@@ -313,7 +313,7 @@ descriptions end with the abbreviated safety/certification boundary. See
 
 - `pyproject.toml`: Hatchling build; wheel packages `src/plc_fat_gym` and force-includes
   `scenarios`, `schemas`, and `docs` under `plc_fat_gym/_data/`; the `plc-fat-gym`
-  console script targets `plc_fat_gym.cli:app`; runtime dependency `mcp>=2.0,<3` matches
+  console script targets `plc_fat_gym.cli:main`; runtime dependency `mcp>=2.0,<3` matches
   the 2.x `MCPServer` API used by the server.
 - CI (`.github/workflows/ci.yml`) runs on pushes to `master`/`main` and pull requests on
   Ubuntu and Windows, with Python 3.12 and 3.13. It installs IronPLC v0.241.0 and verifies

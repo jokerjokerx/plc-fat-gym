@@ -734,7 +734,7 @@ class AcceptanceEngine:
             else ((backend or "ironplc").strip().lower() or "ironplc")
         )
         suite_dir: Path | None = (
-            Path(self._artifacts_dir) / f"suite_{suite_id}" if save_artifacts else None
+            Path(self._artifacts_dir) / suite_id if save_artifacts else None
         )
         suite_json_path: Path | None = (
             suite_dir / "suite.json" if suite_dir is not None else None

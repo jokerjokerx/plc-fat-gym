@@ -19,6 +19,8 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 import yaml
+from yaml.composer import ComposerError
+from yaml.events import AliasEvent
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ValidationError
 
@@ -29,6 +31,8 @@ from .schema import (
 )
 
 DRAFT_2020_12_URI = "https://json-schema.org/draft/2020-12/schema"
+MAX_YAML_TEXT_BYTES = 1024 * 1024
+MAX_YAML_ALIASES = 100
 SCHEMA_FILENAMES: tuple[str, ...] = (
     "scenario.schema.json",
     "tests.schema.json",
@@ -67,6 +71,23 @@ class ScenarioValidationError(ValueError):
 
 class _UniqueKeySafeLoader(yaml.SafeLoader):
     """``yaml.SafeLoader`` subclass that rejects duplicate mapping keys."""
+
+    def __init__(self, stream: Any) -> None:
+        super().__init__(stream)
+        self._alias_count = 0
+
+    def compose_node(self, parent: Any, index: Any) -> Any:
+        if self.check_event(AliasEvent):
+            self._alias_count += 1
+            if self._alias_count > MAX_YAML_ALIASES:
+                event = self.peek_event()
+                raise ComposerError(
+                    "while composing a YAML document",
+                    None,
+                    f"too many YAML aliases (limit {MAX_YAML_ALIASES})",
+                    event.start_mark,
+                )
+        return super().compose_node(parent, index)
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
         if not isinstance(node, yaml.MappingNode):
@@ -112,6 +133,9 @@ def safe_load_yaml_no_duplicates(text: str) -> Any:
             f"YAML text must be a str, got {type(text).__name__}",
             [f"yaml: expected a string document, got {type(text).__name__}"],
         )
+    if len(text.encode("utf-8")) > MAX_YAML_TEXT_BYTES:
+        message = f"YAML document exceeds the {MAX_YAML_TEXT_BYTES}-byte limit"
+        raise ScenarioValidationError(message, [message])
     try:
         return yaml.load(text, Loader=_UniqueKeySafeLoader)  # noqa: S506 - SafeLoader subclass
     except ScenarioValidationError:

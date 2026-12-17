@@ -11,7 +11,7 @@
 - 所有编译、执行、断言与证据报告只在隔离的**虚拟软件 PLC**（V0.1 IronPLC 工具链）中完成；不连接真实 PLC、现场总线、SCADA 或任何工业设备，不监听网络端口。
 - 全部 13 个工具**不接受** `host` / `ip` / `port` / `url` / `endpoint` / `hostname` 之类的网络目标参数（见每个工具的 `input_schema`；参数集合固定，无网络目标字段）。
 - 工具只接受受管本地标识：`scenario_id` 必须匹配 `^[a-z0-9][a-z0-9_-]{1,63}$`；`run_id` 必须通过 `[A-Za-z0-9_.-]+` 标识符校验并解析在 `artifacts_dir` 之下，`..`、绝对路径、路径分隔符一律抛出 `SandboxViolationError` 并返回 `sandbox_violation`。
-- 不返回宿主机安装路径：`get_scenario` 不返回 `scenario_dir`；`list_backends` 从能力描述中移除了 `binary_paths`；工具错误消息中的绝对路径会被替换为 `<path>` / `<managed-root>`。
+- 不返回宿主机安装路径：`get_scenario` 不返回 `scenario_dir`；`list_backends` 从能力描述中移除了 `binary_paths`；工具错误消息中的 Windows/POSIX 绝对路径会被替换为 `<path>` / `<managed-root>`（URL 保留）。`run_scenario`、`run_suite`、`export_report` 等证据工具会故意返回受管 `artifacts_dir` 下报告/轨迹的绝对路径，供本机调用方直接打开；调用方不能通过参数指定任意宿主路径。
 - 报告（HTML/JSON）均为**证据产物**，不构成 IEC 61508 / ISO 13849 功能安全认证，也不替代现场 FAT/SAT 验收。HTML 报告对所有来自候选程序、诊断、变量值与需求描述的字符串执行严格自动转义，离线单文件、无脚本、无外链。
 - `import mcp` 只出现在 `src/plc_fat_gym/mcp_server/`；`core/`、`verification/`、`reports/`、`cli.py` 顶层均不导入 `mcp`。
 
@@ -399,7 +399,7 @@ uv run python -m plc_fat_gym.mcp_server   # 由 MCP 客户端经 stdin/stdout �
 - `quality motor_start_stop_001 --html`：`Detection rate: 100.00% (3/3 valid non-equivalent defects, missed=0)`；`Excluded from denominator: compile_error 1, equivalent_mutant 1, inconclusive 0`。
 - `create_mcp_server().list_tools()`：13 个工具，名称与上表一致；所有 description 含 `Simulation-only virtual PLC environment — no physical hardware access.`；全部 `input_schema.properties` 不含 `host/ip/port/url/endpoint`。
 - 真实 stdio 子进程：`initialize` 返回 `plc-fat-gym 0.1.0`，`tools/list` 13 个，`tools/call list_scenarios` 返回 5 个场景。
-- `uv run pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80`：2026-12-17 全量复跑 191 passed、语句覆盖率 84.05%，覆盖率门槛保持 80%（Python 3.12.13 + 真实 IronPLC v0.241.0）；测试数量随开发变化，以实际 `pytest --collect-only -q` 为准。
+- `uv run pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80`：2026-12-17 审计修复后全量复跑 200 passed、语句覆盖率 83.68%，覆盖率门槛保持 80%（Python 3.12.13 + 真实 IronPLC v0.241.0）；测试数量随开发变化，以实际 `pytest --collect-only -q` 为准。
 
 ## 11. 常见错误排查
 

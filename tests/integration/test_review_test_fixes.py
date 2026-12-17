@@ -277,6 +277,10 @@ for line in sys.stdin:
             "result": {"isError": False, "content": [{"type": "text", "text": "{\"ok\": true}"}]},
         })
         continue
+    if mode == "oversize_line":
+        sys.stdout.write("x" * 4096 + "\n")
+        sys.stdout.flush()
+        continue
 '''
 
 
@@ -359,6 +363,19 @@ def test_mcp_client_ignores_unrelated_non_json_lines(tmp_path: Path) -> None:
     client = _start_fake_client(tmp_path, "garbage_then_ok")
     try:
         assert client.call_tool("check", {}, timeout=5.0) == {"ok": True}
+    finally:
+        client.kill()
+
+
+def test_mcp_client_rejects_oversized_response_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("plc_fat_gym.backends.ironplc.MAX_MCP_LINE_BYTES", 1024)
+    client = _start_fake_client(tmp_path, "oversize_line")
+    try:
+        with pytest.raises(_McpError, match="exceeded the 1024-byte limit"):
+            client.call_tool("check", {}, timeout=5.0)
+        assert client.proc is None
     finally:
         client.kill()
 

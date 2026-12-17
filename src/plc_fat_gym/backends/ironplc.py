@@ -43,6 +43,7 @@ import math
 import os
 import queue
 import re
+import signal
 import shutil
 import subprocess
 import tempfile
@@ -82,6 +83,46 @@ MCP_MAX_SAMPLES = 1_000
 MCP_MAX_VARIABLES = 64
 MCP_MAX_DURATION_MS = 60_000
 MCP_MAX_WALL_CLOCK_MS = 5_000
+
+# Hard caps for the stdio MCP transport.  The server is trusted, but a runaway
+# trace response must not be able to grow an unbounded queue or line buffer.
+MAX_MCP_LINE_BYTES = 8 * 1024 * 1024
+MAX_MCP_QUEUE_ITEMS = 8
+MAX_MCP_RETAINED_CONTAINERS = 8
+_MCP_LINE_TOO_LONG = b"\x00plc-fat-gym:mcp-line-too-long\x00"
+
+# Minimal environment for the child toolchain.  Credentials (API keys, tokens,
+# SSH agents, proxies) and unrelated host configuration must never be inherited.
+_MCP_CHILD_ENV_ALLOWLIST = (
+    "PATH",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "LANG",
+    "LANGUAGE",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_MESSAGES",
+    "TZ",
+    "LD_LIBRARY_PATH",
+    "DYLD_LIBRARY_PATH",
+)
+
+
+def _child_environment(workdir: str) -> dict[str, str]:
+    """Build the allow-listed environment passed to ``ironplcmcp``."""
+
+    env = {
+        key: value
+        for key in _MCP_CHILD_ENV_ALLOWLIST
+        if (value := os.environ.get(key)) is not None
+    }
+    env["TEMP"] = workdir
+    env["TMP"] = workdir
+    env["TMPDIR"] = workdir
+    return env
 
 # Elementary types verified to compile under `--dialect iec61131-3-ed2` in our toolchain tests
 # (LTIME / LDATE / LTOD / LDT / LDATE_AND_TIME require `--dialect iec61131-3-ed3` or
@@ -1363,10 +1404,11 @@ class _McpClient:
         if self.alive:
             return
         self.kill()
-        flags = int(getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else 0
-        env = os.environ.copy()
-        env["TEMP"] = self._workdir
-        env["TMP"] = self._workdir
+        popen_kwargs: dict[str, Any] = {}
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = int(getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            popen_kwargs["start_new_session"] = True
         try:
             proc = subprocess.Popen(
                 [self._exe],
@@ -1374,25 +1416,32 @@ class _McpClient:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 cwd=self._workdir,
-                env=env,
-                creationflags=flags,
+                env=_child_environment(self._workdir),
+                **popen_kwargs,
             )
         except OSError as exc:
             raise _McpError(f"Failed to launch IronPLC MCP server '{self._exe}': {exc}") from exc
         self.proc = proc
-        q: "queue.Queue[bytes | None]" = queue.Queue()
+        q: "queue.Queue[bytes | None]" = queue.Queue(maxsize=MAX_MCP_QUEUE_ITEMS)
         self._q = q
         stderr_tail = self._stderr_tail
 
         def pump_stdout(p: subprocess.Popen[bytes], target: "queue.Queue[bytes | None]") -> None:
+            terminal: bytes | None = None
             try:
                 if p.stdout is not None:
-                    for raw_line in p.stdout:
+                    while True:
+                        raw_line = p.stdout.readline(MAX_MCP_LINE_BYTES + 1)
+                        if not raw_line:
+                            break
+                        if len(raw_line) > MAX_MCP_LINE_BYTES:
+                            terminal = _MCP_LINE_TOO_LONG
+                            break
                         target.put(raw_line)
             except Exception:
                 pass
             finally:
-                target.put(None)
+                target.put(terminal)
 
         def pump_stderr(p: subprocess.Popen[bytes]) -> None:
             try:
@@ -1456,6 +1505,12 @@ class _McpClient:
                 suffix = self._stderr_suffix()
                 self.kill()
                 raise _McpTimeout(f"Timed out waiting for IronPLC MCP response to '{method}' after {timeout:.1f}s{suffix}") from None
+            if raw == _MCP_LINE_TOO_LONG:
+                self.kill()
+                raise _McpError(
+                    f"IronPLC MCP response line exceeded the {MAX_MCP_LINE_BYTES}-byte limit "
+                    f"while waiting for '{method}'"
+                )
             if raw is None:
                 suffix = self._stderr_suffix()
                 self.kill()
@@ -1507,22 +1562,63 @@ class _McpClient:
                 proc.stdin.close()
         except Exception:
             pass
-        if proc.poll() is None:
+        if os.name == "nt":
+            # taskkill /T is needed because terminate() only signals the direct
+            # child; the IronPLC server may have started worker processes.
             try:
-                proc.terminate()
-            except Exception:
-                pass
-            try:
-                proc.wait(timeout=2.0)
+                subprocess.run(
+                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                    timeout=5.0,
+                )
             except Exception:
                 try:
                     proc.kill()
                 except Exception:
                     pass
+            try:
+                proc.wait(timeout=5.0)
+            except Exception:
+                pass
+        else:
+            # start_new_session=True made proc.pid its own process-group id.
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except Exception:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+            try:
+                proc.wait(timeout=2.0)
+            except Exception:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
                 try:
                     proc.wait(timeout=2.0)
                 except Exception:
                     pass
+        # Draining the bounded queue unblocks a pump thread that was waiting
+        # for capacity; closing both pipes then makes the pumps reach EOF.
+        q = self._q
+        while True:
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                break
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            try:
+                if stream is not None:
+                    stream.close()
+            except Exception:
+                pass
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1812,6 +1908,9 @@ class IronPLCBackend(BackendAdapter):
         container_id_str = container_id if isinstance(container_id, str) and container_id else None
         if container_id_str is not None:
             self._container_ids.append(container_id_str)
+            while len(self._container_ids) > MAX_MCP_RETAINED_CONTAINERS:
+                oldest = self._container_ids.pop(0)
+                self._drop_container(oldest)
 
         artifact_path: str | None = None
         container_b64 = resp.get("container_base64")
@@ -1819,8 +1918,10 @@ class IronPLCBackend(BackendAdapter):
             try:
                 artifacts_dir = Path(self._ensure_workdir()) / "artifacts"
                 artifacts_dir.mkdir(parents=True, exist_ok=True)
-                artifact = artifacts_dir / f"{source_name}.iplc"
-                artifact.write_bytes(base64.b64decode(container_b64))
+                container_bytes = base64.b64decode(container_b64)
+                digest = hashlib.sha256(container_bytes).hexdigest()[:12]
+                artifact = artifacts_dir / f"{source_name}_{digest}.iplc"
+                artifact.write_bytes(container_bytes)
                 artifact_path = str(artifact)
             except Exception:
                 artifact_path = None

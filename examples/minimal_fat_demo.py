@@ -108,7 +108,7 @@ def _run_case(
             if step.set
         ],
         seed=42,
-        timeout_seconds=15.0,
+        timeout_seconds=5.0,
     )
     backend.reset()
     result = backend.execute(compiled, request)

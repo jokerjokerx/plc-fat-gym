@@ -25,6 +25,7 @@ from . import __version__
 from .backends.base import ScanTraceRow
 from .core.engine import AcceptanceEngine
 from .core.session import (
+    ExecutionLimits,
     SandboxViolationError,
     compute_sha256,
     resolve_within_root,
@@ -158,6 +159,13 @@ def _read_source(st_file: Path) -> str:
             raise FileNotFoundError(f"ST source file not found: {st_file}")
         if st_file.is_dir():
             raise IsADirectoryError(f"expected a Structured Text file, got a directory: {st_file}")
+        max_bytes = ExecutionLimits().max_source_bytes
+        size = st_file.stat().st_size
+        if size > max_bytes:
+            _fail(
+                f"ST source file exceeds the {max_bytes}-byte limit ({size} bytes): {st_file}",
+                2,
+            )
         return st_file.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as exc:
         _fail(str(exc), 2)

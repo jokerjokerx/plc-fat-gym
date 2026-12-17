@@ -48,6 +48,15 @@ MOTOR_SYNTAX_ERROR = MOTOR_DIR / "defective_examples" / "syntax_error_sample.st"
 CONVEYOR_REFERENCE = CONVEYOR_DIR / "reference.st"
 CONVEYOR_DEFECT = CONVEYOR_DIR / "defective_examples" / "missing_sensor_fault_handler.st"
 
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+
+
+def _normalized_source_sha256(path: Path) -> str:
+    """Hash the same newline-normalised text the CLI validates/compiles."""
+
+    text = path.read_text(encoding="utf-8-sig")
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
 RUNNER = CliRunner()
 
 
@@ -226,7 +235,9 @@ def _cli(artifacts_dir: Path, *args: str, scenarios_dir: Path | None = None) -> 
 
 
 def _norm(text: str) -> str:
-    return " ".join(text.split())
+    # Rich highlights flags as separate spans when FORCE_COLOR is set in CI.
+    # Strip ANSI controls before joining so ``-`` + ``-host`` remains ``--host``.
+    return " ".join(_ANSI_ESCAPE_RE.sub("", text).split())
 
 
 # =============================================================================
@@ -628,7 +639,7 @@ def test_cli_validate_valid_and_invalid_structured_text(tmp_path: Path) -> None:
     assert valid_payload["diagnostics"] == []
     assert valid_payload["backend_name"] == "ironplc"
     assert valid_payload["scenario_id"] == "motor_start_stop_001"
-    expected_sha = hashlib.sha256(MOTOR_REFERENCE.read_bytes()).hexdigest()
+    expected_sha = _normalized_source_sha256(MOTOR_REFERENCE)
     assert valid_payload["program_sha256"] == expected_sha
 
     invalid = RUNNER.invoke(
@@ -663,7 +674,7 @@ def test_cli_compile_valid_and_invalid_programs(tmp_path: Path) -> None:
     assert valid_payload["diagnostics"] == []
     assert valid_payload["backend_name"] == "ironplc"
     assert valid_payload["backend_version"] == "0.241.0"
-    assert valid_payload["program_sha256"] == hashlib.sha256(MOTOR_REFERENCE.read_bytes()).hexdigest()
+    assert valid_payload["program_sha256"] == _normalized_source_sha256(MOTOR_REFERENCE)
     assert "composed_source" not in valid_payload["metadata"]
     assert "Compilation success does not prove functional correctness" in valid_payload["note"]
 

@@ -151,7 +151,8 @@ scenarios/<scenario_id>/
 - **采样点**：trace 行记录该扫描周期执行完 PLC 逻辑后的输出值（end-of-scan），以及该扫描周期生效的输入值。
 - **用例隔离**：每个测试用例都在 `backend.reset()` 之后独立执行，前一个用例的状态、定时器、计数器不会泄漏到下一个用例。
 - **扫描数**：单个用例执行 `total_scans = max(case.total_scans or 0, max(step.scan) + 1)` 个扫描周期。实际使用的 `scan_interval_ms` 优先级：`run_scenario(..., scan_interval_ms=...)` 显式参数 > 用例 `scan_interval_ms` > 场景 `environment.scan_interval_ms`；显式周期若不在场景的非空 `supported_scan_intervals` 列表中，则入口明确报错并非零退出（不静默执行或重解释结果）。
-- **硬安全上限**（`ExecutionLimits`）：`hard_max_scans = 1000`、`hard_max_duration_ms = 60000`、`wall_clock_timeout_s = 15.0`、`max_source_bytes = 256 KiB`、`max_trace_bytes = 8 MiB`。超出扫描/时长上限的用例被标记为 `UNSUPPORTED`；源码超限直接抛出 `SandboxViolationError`。
+- **硬安全上限**（`ExecutionLimits`）：`hard_max_scans = 1000`、`hard_max_duration_ms = 60000`、`wall_clock_timeout_s = 5.0`（>0 且 ≤5.0）、`max_source_bytes = 256 KiB`、`max_trace_bytes = 8 MiB`。超出扫描/时长上限的用例被标记为 `UNSUPPORTED`；源码超限直接抛出 `SandboxViolationError`。
+- **场景文件解析上限**：单个 YAML 文本 ≤1 MiB、别名事件 ≤100（防止别名膨胀）；场景目录内被读取的 `scenario.yaml`、`tests.yaml`、`reference.st`、`manifest.yaml` 与缺陷样本必须解析到场景目录内，符号链接越界直接拒绝。
 - **缺失 trace 行不是通过**：若断言引用的 `scan` 在 trace 中找不到对应行，该用例记为 `ERROR` 并生成 `AssertionFailure`（`variable="*"`, `var_type="TRACE"`），绝不静默跳过。
 
 ---

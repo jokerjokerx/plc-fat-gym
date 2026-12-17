@@ -4,6 +4,21 @@ All notable changes to PLC-FAT-Gym are documented in this file.
 
 The format follows Keep a Changelog principles, and versions use semantic versioning.
 
+## [Unreleased]
+
+### Security
+
+- Isolate the IronPLC MCP child environment: pass only an allowlist (plus session-pinned `TEMP`/`TMP`/`TMPDIR`) instead of inheriting the full host environment, so API keys/proxies/SSH variables do not reach the toolchain process.
+- Bound MCP stdio transport memory: 8 MiB stdout line limit, 8-item response queue, watchdog-style process-tree cleanup (POSIX process group / Windows `taskkill /T`), and pipe closure in `kill()`.
+- Redact Windows and POSIX absolute paths from MCP error text while preserving URLs; keep the intentional managed-artifact-path contract documented in `docs/mcp-tools.md`.
+- Cap retained compile containers at 8 and name `.iplc` artifacts with a short content hash; reject YAML documents over 1 MiB or with more than 100 alias events; reject required scenario files/manifests that resolve outside the scenario directory.
+- Reject oversized ST source files from file metadata before CLI reads them into memory.
+
+### Fixed
+
+- `run_suite` no longer doubles the `suite_` prefix in persisted suite artifact directories.
+- Align wall-clock timeout documentation/example with the 5.0 s implementation limit.
+
 ## [0.1.0] - 2026-12-16
 
 First public V0.1.0 release of the virtual-only IEC 61131-3 factory-acceptance test bench. All acceptance, test-quality, demo, and backend claims below are implemented against the real **IronPLC v0.241.0** toolchain; roadmap items are listed under "Not included".

@@ -46,6 +46,10 @@ _SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 _SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,255}$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _PATH_SPLIT_RE = re.compile(r"[\\/]+")
+# Windows absolute forms are rejected on every platform so sandbox validation
+# does not depend on the host OS (the validators already reject reserved
+# Windows device names on POSIX too).
+_WINDOWS_ABSOLUTE_RE = re.compile(r"^(?:[A-Za-z]:|\\\\)")
 
 
 class SandboxViolationError(ValueError):
@@ -155,7 +159,12 @@ def resolve_within_root(root: Path, rel_path: str | Path) -> Path:
         raise SandboxViolationError(f"relative path must name a file inside root: {raw!r}")
 
     candidate = Path(rel_path)
-    if candidate.is_absolute() or candidate.anchor or candidate.drive:
+    if (
+        candidate.is_absolute()
+        or candidate.anchor
+        or candidate.drive
+        or _WINDOWS_ABSOLUTE_RE.match(raw)
+    ):
         raise SandboxViolationError(f"absolute paths are not allowed: {raw!r}")
 
     raw_parts = _PATH_SPLIT_RE.split(raw)

@@ -235,7 +235,7 @@ from plc_fat_gym.backends import (
   - `var_type` 支持 §5.1 基本类型；要求与候选声明类型**一致**（忽略大小写/空白；`STRING[16]` 归一为 `STRING`）。
   - `initial` 用于 inputs：在 scan 0 逻辑执行前写入该值（不提供则保留候选源码声明初值 / 类型默认值）。
 - `StimulusEvent(scan: int, set_values: dict[str, Any])`
-- `ExecutionRequest(scan_interval_ms: int = 10, total_scans: int, inputs: dict[str, IOVarSpec], outputs: dict[str, IOVarSpec], stimulus: list[StimulusEvent] = [], seed: int = 42, timeout_seconds: float = 15.0)`
+- `ExecutionRequest(scan_interval_ms: int = 10, total_scans: int, inputs: dict[str, IOVarSpec], outputs: dict[str, IOVarSpec], stimulus: list[StimulusEvent] = [], seed: int = 42, timeout_seconds: float = 5.0)`
   - 当前后端不用 `seed`（VM 与编译器完全确定性）；`timeout_seconds` 用于收紧 MCP run 的 `max_wall_clock_ms`（`min(5000, timeout_seconds*1000)`）与客户端等待超时。
   - `total_scans=0` → 直接 `status="OK", completed_scans=0, trace=[]`。
 - `ScanTraceRow(scan, timestamp_ms, inputs: dict, outputs: dict, internals: dict = {})`

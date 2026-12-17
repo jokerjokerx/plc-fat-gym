@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-plc-fat-gym = "plc_fat_gym.cli:app"
+plc-fat-gym = "plc_fat_gym.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/jokerjokerx/plc-fat-gym"

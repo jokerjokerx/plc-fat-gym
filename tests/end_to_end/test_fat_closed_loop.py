@@ -391,8 +391,10 @@ def test_static_no_real_plc_fieldbus_or_network_scanning_library_imports() -> No
 
 def test_minimal_fat_demo_script_exits_zero_with_closed_loop_evidence() -> None:
     env = os.environ.copy()
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
+    # Emulate the cp1252 pipe of a Windows CI runner on every platform so the
+    # demo's own stdio setup is exercised instead of an inherited UTF-8 mode.
+    env.pop("PYTHONUTF8", None)
+    env["PYTHONIOENCODING"] = "cp1252"
 
     completed = subprocess.run(
         [sys.executable, str(EXAMPLE_SCRIPT)],

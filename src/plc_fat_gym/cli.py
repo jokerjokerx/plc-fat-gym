@@ -905,8 +905,41 @@ def mcp_serve_command(
     run_stdio_server(scenarios_dir=effective_scenarios, artifacts_dir=effective_artifacts)
 
 
-__all__ = ["app"]
+def _configure_stdio() -> None:
+    """Use UTF-8 for inherited/legacy-encoded console streams.
+
+    GitHub Actions on Windows enables ANSI colour through ``FORCE_COLOR`` while
+    the test runner's stdout is a cp1252 pipe.  Rich then selects its legacy
+    renderer for tables containing box-drawing characters, which fails on the
+    original encoding.  UTF-8 keeps structured console output lossless there and
+    in any other redirected legacy-encoded stream.
+    """
+
+    for stream in (sys.stdout, sys.stderr):
+        encoding = getattr(stream, "encoding", None)
+        reconfigure = getattr(stream, "reconfigure", None)
+        if not encoding or not callable(reconfigure):
+            continue
+        normalised = encoding.lower().replace("-", "").replace("_", "")
+        if normalised == "utf8":
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (OSError, ValueError):
+            # A replaced stream (for example a test capture object) may refuse
+            # reconfiguration; continue with its current encoding.
+            pass
+
+
+def main() -> None:
+    """Console-script entry point (configure stdio before Typer writes)."""
+
+    _configure_stdio()
+    app()
+
+
+__all__ = ["app", "main"]
 
 
 if __name__ == "__main__":  # pragma: no cover - module entry point
-    app()
+    main()

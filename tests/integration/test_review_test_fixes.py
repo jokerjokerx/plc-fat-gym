@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -279,14 +280,33 @@ for line in sys.stdin:
 '''
 
 
+def _write_fake_launcher(
+    tmp_path: Path, script: Path, mode: str, *, stem: str | None = None
+) -> Path:
+    """Write a platform-native launcher for the fake MCP peer."""
+
+    name = stem or f"fake_mcp_{mode}"
+    if os.name == "nt":
+        launcher = tmp_path / f"{name}.cmd"
+        launcher.write_text(
+            f'@echo off\r\n"{sys.executable}" "{script}" {mode}\r\n', encoding="utf-8"
+        )
+        return launcher
+    launcher = tmp_path / f"{name}.sh"
+    launcher.write_text(
+        "#!/bin/sh\n"
+        f"exec {shlex.quote(sys.executable)} {shlex.quote(str(script))} {shlex.quote(mode)}\n",
+        encoding="utf-8",
+    )
+    launcher.chmod(0o755)
+    return launcher
+
+
 def _start_fake_client(tmp_path: Path, mode: str) -> _McpClient:
     script = tmp_path / "fake_mcp_peer.py"
     if not script.exists():
         script.write_text(_FAKE_MCP_SERVER, encoding="utf-8")
-    launcher = tmp_path / f"fake_mcp_{mode}.cmd"
-    launcher.write_text(
-        f'@echo off\r\n"{sys.executable}" "{script}" {mode}\r\n', encoding="utf-8"
-    )
+    launcher = _write_fake_launcher(tmp_path, script, mode)
     client = _McpClient(str(launcher), str(tmp_path))
     client.ensure_started(timeout=10.0)
     return client
@@ -316,9 +336,8 @@ def test_mcp_client_protocol_failures_surface(tmp_path: Path, mode: str, fragmen
     if mode == "init_error":
         script = tmp_path / "fake_mcp_peer.py"
         script.write_text(_FAKE_MCP_SERVER, encoding="utf-8")
-        launcher = tmp_path / "fake_mcp_init.cmd"
-        launcher.write_text(
-            f'@echo off\r\n"{sys.executable}" "{script}" init_error\r\n', encoding="utf-8"
+        launcher = _write_fake_launcher(
+            tmp_path, script, "init_error", stem="fake_mcp_init"
         )
         client = _McpClient(str(launcher), str(tmp_path))
         try:
@@ -417,4 +436,3 @@ def test_quality_cli_accepts_supported_scan_interval(tmp_path: Path) -> None:
     assert payload["reference_passed"] is True
     assert payload["backend_name"] == "ironplc"
     assert payload["backend_version"] not in ("", "unavailable")
-

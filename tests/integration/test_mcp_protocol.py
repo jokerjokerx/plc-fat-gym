@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sys
 from contextlib import asynccontextmanager
@@ -83,6 +84,14 @@ def _source(path: Path) -> str:
 
 @asynccontextmanager
 async def _mcp_session(artifacts_dir: Path) -> AsyncIterator[tuple[ClientSession, Any]]:
+    # The MCP stdio client merges only extra variables over a fixed default
+    # environment.  CI installs IronPLC outside the checkout and advertises it
+    # through this variable, so forward it explicitly; the Windows matrix uses
+    # the project-local .tools directory and may not set it.
+    extra_env: dict[str, str] = {}
+    ironplc_dir = os.environ.get("PLC_FAT_GYM_IRONPLC_DIR")
+    if ironplc_dir:
+        extra_env["PLC_FAT_GYM_IRONPLC_DIR"] = ironplc_dir
     params = StdioServerParameters(
         command=sys.executable,
         args=[
@@ -94,6 +103,7 @@ async def _mcp_session(artifacts_dir: Path) -> AsyncIterator[tuple[ClientSession
             str(artifacts_dir),
         ],
         cwd=str(ROOT),
+        env=extra_env or None,
     )
     async with stdio_client(params) as (read_stream, write_stream):
         async with ClientSession(

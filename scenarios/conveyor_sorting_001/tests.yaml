@@ -1,0 +1,381 @@
+schema_version: "1.0"
+scenario_id: conveyor_sorting_001
+test_cases:
+  - id: tc01_normal_start
+    name: 正常启动测试
+    name_en: Normal start test
+    category: normal
+    requirement_ids: [R001, R002]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 1
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 2
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 3
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 4
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+
+  - id: tc02_normal_stop
+    name: 正常停止测试并保留计数、关闭推杆
+    name_en: Normal stop test closing diverters and keeping counts
+    category: normal
+    requirement_ids: [R002, R004]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 1
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 2
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 3
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 4
+        set: { Start: false, Stop: true, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 5
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 6
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 7
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+
+  - id: tc03_material_sorting
+    name: 物料识别与分类推杆互斥测试
+    name_en: Material recognition and mutually exclusive diverter classification
+    category: normal
+    requirement_ids: [R003, R004]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 1
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 2
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 3
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 4
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 5
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 6
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 7
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 8
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 9
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 10
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 11
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 12
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 13
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 14
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 15
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+
+  - id: tc04_material_counting
+    name: A类B类与总计数准确性及长脉冲防重计测试
+    name_en: Class A/B and total count accuracy with long-pulse anti-double-count
+    category: normal
+    requirement_ids: [R003, R004]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 1
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 2
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 3
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 4
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 5
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 6
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 7
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 8
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 9
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 10
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 11
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 12
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 13
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 14
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 15
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 16
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 17
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 18
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 19
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 20
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 21
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 22
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 23
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 24
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 25
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 2, CountB: 2, TotalCount: 4, FaultAlarm: false }
+      - scan: 26
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 2, CountB: 2, TotalCount: 4, FaultAlarm: false }
+      - scan: 27
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 2, CountB: 2, TotalCount: 4, FaultAlarm: false }
+      - scan: 28
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 2, CountB: 2, TotalCount: 4, FaultAlarm: false }
+      - scan: 29
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 2, CountB: 2, TotalCount: 4, FaultAlarm: false }
+      - scan: 30
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 2, CountB: 2, TotalCount: 4, FaultAlarm: false }
+
+  - id: tc05_sensor_fault_alarm
+    name: 传感器异常报警与停机保护测试
+    name_en: Sensor fault alarm and stop protection test
+    category: fault
+    requirement_ids: [R005, R004]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 1
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 2
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 3
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 4
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 5
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: true, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: true }
+      - scan: 6
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: true }
+      - scan: 7
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: true }
+      - scan: 8
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: true, FaultReset: true }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: true }
+      - scan: 9
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: true }
+      - scan: 10
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: true }
+
+  - id: tc06_fault_recovery
+    name: 故障复位与恢复运行及累计计数测试
+    name_en: Fault reset, recovery run and cumulative counting test
+    category: recovery
+    requirement_ids: [R005, R006, R004]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 1
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 2
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 3
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 4
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 5
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: true, FaultReset: false }
+        expect: { CountA: 1, CountB: 0, TotalCount: 1 }
+      - scan: 6
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { CountA: 1, CountB: 0, TotalCount: 1 }
+      - scan: 7
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: true }
+        expect: { DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 8
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 9
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 10
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 11
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 12
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 13
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 14
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 15
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 16
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 17
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 18
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 19
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 20
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 21
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+      - scan: 22
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 2, CountB: 1, TotalCount: 3, FaultAlarm: false }
+
+  - id: tc07_repeated_start
+    name: 重复启动稳定性测试
+    name_en: Repeated start stability test
+    category: boundary
+    requirement_ids: [R007, R002, R004]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: false, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 1
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 2
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 0, CountB: 0, TotalCount: 0, FaultAlarm: false }
+      - scan: 3
+        set: { Start: false, Stop: false, PartSensor: true, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 4
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: true, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 5
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 6
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: true, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 7
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 8
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 9
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 0, TotalCount: 1, FaultAlarm: false }
+      - scan: 10
+        set: { Start: true, Stop: false, PartSensor: true, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 11
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 12
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 13
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: true, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 14
+        set: { Start: true, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }
+      - scan: 15
+        set: { Start: false, Stop: false, PartSensor: false, MetalSensor: false, SensorFault: false, FaultReset: false }
+        expect: { Conveyor: true, DiverterA: false, DiverterB: false, CountA: 1, CountB: 1, TotalCount: 2, FaultAlarm: false }

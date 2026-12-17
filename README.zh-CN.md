@@ -1,0 +1,350 @@
+# PLC-FAT-Gym
+
+**面向 AI 生成 PLC 程序的开源、可复现虚拟调试与验收测试框架。**
+
+[English](README.md) · [系统架构](docs/architecture.md) · [场景格式](docs/scenario-format.md) · [MCP 工具](docs/mcp-tools.md) · [安全边界](docs/safety-boundaries.md)
+
+![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
+![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)
+![IronPLC v0.241.0](https://img.shields.io/badge/IronPLC-v0.241.0-6f42c1.svg)
+![Scenario schema v1.0](https://img.shields.io/badge/scenario%20schema-v1.0-blue.svg)
+![Version v0.1.0](https://img.shields.io/badge/version-v0.1.0-orange.svg)
+
+> **纯虚拟环境；不是功能安全认证工具。**
+> PLC-FAT-Gym 仅在隔离的虚拟软件 PLC 后端中执行候选 IEC 61131-3 Structured Text 程序。本工具不具备 IEC 61508、IEC 62061、ISO 13849 或任何其他工业功能安全标准的认证、评估或合格评定，不可替代硬件在环（HIL）测试、认证安全 PLC 或真实现场 FAT/SAT。详见[安全与认证边界](#安全与认证边界)。
+
+PLC-FAT-Gym 是面向 AI Agent、控制程序评测方与工业自动化实训的独立、无头（headless）验收测试台。它**不负责生成 PLC 代码**，也不试图替代 PLC IDE；它使用真实软件 PLC 工具链，依据开放的 YAML 工业验收案例库，为候选 IEC 61131-3 Structured Text（ST）程序给出确定性、可复现的验收结论、逐扫描周期证据，以及严格分母的测试质量指标。
+
+名称中的 “FAT” 指**虚拟工厂验收测试（virtual Factory Acceptance Testing）**：基于模拟 I/O 与虚拟时间执行，不接触、不发现、不下载、不写入任何真实 PLC、现场总线、执行器或物理硬件。
+
+## 一览
+
+| 维度 | V0.1.0 当前真实实现 |
+|---|---|
+| 真实 PLC 后端 | **IronPLC v0.241.0**（`ironplcc`、`ironplcvm`、`ironplcmcp`、`ironplcvmd`）；语法校验、编译与执行均由真实工具链与 VM 完成 |
+| 激励模型 | 编译型 IEC 61131-3 确定性逐周期激励测试台；外部交互式单步 IPC **未实现**，能力矩阵如实标记为不支持 |
+| 开放案例库 | **5** 个工业案例、**40** 个独立验收用例、**26** 个人工审核缺陷样本 |
+| 缺陷语料 | **23** 个有效非等价逻辑缺陷、**2** 个编译错误样本、**1** 个等价变异样本；检出率采用严格分母 |
+| 确定性验收 | 五态判定（`PASS`、`FAIL`、`ERROR`、`UNSUPPORTED`、`INCONCLUSIVE`）与五态场景结论（`ACCEPTED`、`REJECTED`、`ERROR`、`UNSUPPORTED`、`INCONCLUSIVE`）；判定过程不允许 LLM 参与 |
+| 证据链 | 逐扫描周期 JSONL 轨迹、SHA-256 指纹、`result.json`、独立 HTML 报告、轨迹重放/差异对比、运行间回归对比 |
+| 接入层 | 解耦的 Python API（`AcceptanceEngine`）、Typer CLI（`plc-fat-gym`）、官方 MCP Python SDK stdio 服务端（**13** 个工具） |
+| 依赖边界 | 零付费大模型 API 依赖、零真实工业硬件依赖、纯虚拟环境隔离执行 |
+| 许可证 | 项目采用 MIT；IronPLC、MCP Python SDK 及运行时依赖均为 OSI 兼容许可；仓库不包含 GPL 或非 OSI 许可源码 |
+
+## 与生态项目的关系
+
+PLC-FAT-Gym 建立在一批优秀的开源工业自动化工作之上，并对此保持敬意。下面的对比只说明定位差异，不构成对其他项目的贬低。带日期的证据快照与链接见 [docs/research.md](docs/research.md)。
+
+| 项目 | 核心方向 | 与 PLC-FAT-Gym 的关系 |
+|---|---|---|
+| **IronPLC** | MIT 许可的 IEC 61131-3 编译器、字节码 VM 与 MCP 工具链 | V0.1 的真实执行后端。PLC-FAT-Gym 在其上增加验收场景层、确定性激励测试台、证据链与测试质量评估，不重复实现编译器和 VM。 |
+| **SemaPLC** | 将自然语言转为 PLC 程序并验证的 Agentic IDE | 互补而非代码生成竞争。PLC-FAT-Gym 可接收任意生成器产出的候选 ST，提供独立的版本化 FAT 基准与测试质量指标。 |
+| **OpenPLC** | 开源软件 PLC 运行时（GPL-3.0；Runtime v4 另有商业许可） | 仅规划为 V0.2+ 外部进程/容器隔离后端，未随 V0.1 交付、链接或内置到 MIT 核心。 |
+| **Salman** | Rust 确定性 ST workbench，含虚拟时钟、YAML 测试与 golden trace | 同样重视确定性与声明式 YAML 测试，但它是单一自包含运行时工作台。PLC-FAT-Gym 侧重开放 FAT 案例格式、后端适配边界、证据链与缺陷检出率指标。 |
+| **Open Industry Project** | 浏览器/桌面 3D 仓储与制造仿真器，内置 PLC 子集 | 虚拟调试与可视化生态的互补项目。PLC-FAT-Gym 保持轻量、无头，专注确定性 PLC 程序验收。 |
+| **Botrail** | 机器人单元虚拟调试与 FAT 风格用例（source-available，非 OSI 许可） | 其虚拟调试/FAT 模型具有概念参考价值。本项目不复用其代码或文本，聚焦 MIT 许可、无头、通用的 IEC 61131-3 ST 验收基准。 |
+| **IEC 61131-3 Conformance Traces** | 运行时无关的 IEC 61131-3 语言语义一致性套件与逐周期期望轨迹（CC0-1.0） | 启发了本项目的逐周期轨迹规范与 provenance 审慎原则。它测试语言/运行时语义；PLC-FAT-Gym 测试工业控制需求，并进一步评估验收测试集自身的缺陷检出能力。 |
+| **IEC 61131-3 ST/SCL Mutation Generator** | 启发式 ST/SCL 变异生成研究原型 | 其变异算子目录具有概念参考价值。本项目不复用其无许可证代码；V0.1 计分语料采用人工审核缺陷样本，并把编译失败、等价变异与不可判定样本剥离出检出率分母。 |
+
+## 四层解耦架构
+
+PLC-FAT-Gym 分为四层解耦架构：核心只依赖 Python API 与 `BackendAdapter` 契约，`import mcp` 仅允许出现在 `mcp_server` 包内。
+
+```mermaid
+flowchart TB
+    subgraph ACCESS["1 · 接入层 Access Layer"]
+        SDK["Python API<br/>AcceptanceEngine"]
+        CLI["Typer CLI<br/>plc-fat-gym"]
+        MCPS["MCP stdio server<br/>13 tools"]
+    end
+
+    subgraph CORE["2 · 验收与验证核心层"]
+        SCN["场景加载器<br/>Pydantic + JSON Schema"]
+        ENG["AcceptanceEngine<br/>Session · IOMapper · VirtualClock"]
+        VER["验证引擎<br/>断言 · 回归 · 测试质量"]
+        EVD["证据与报告<br/>JSONL 轨迹 · JSON/HTML"]
+    end
+
+    subgraph ADAPTER["3 · 后端适配层"]
+        PROTO["BackendAdapter<br/>capabilities · validate · compile<br/>reset · execute · read_trace · close"]
+    end
+
+    subgraph RUNTIME["4 · 虚拟软件 PLC 运行时层"]
+        IRON["V0.1 · IronPLC v0.241.0<br/>ironplcc + ironplcmcp / VM"]
+        FUTURE["V0.2+ Roadmap · OpenPLC<br/>PLCSIM Advanced · CODESYS"]
+    end
+
+    SDK --> ENG
+    CLI --> ENG
+    MCPS --> ENG
+    SCN --> ENG
+    ENG --> VER
+    ENG --> EVD
+    VER --> EVD
+    ENG --> PROTO
+    PROTO --> IRON
+    PROTO -. "planned adapters" .-> FUTURE
+```
+
+### 核心特性
+
+- **真实软件 PLC 执行，能力边界诚实。** IronPLC 对候选程序做真实校验，编译为 `.iplc` 字节码容器，并在确定性模拟时间 VM 中执行。由于 `ironplcmcp run` 未提供外部逐周期输入注入参数，适配层会在候选程序外自动生成并编译 IEC 61131-3 确定性激励测试台。外部交互式单步 IPC 明确报告为不支持（`supports_interactive_step_ipc = false`）。
+- **开放、版本化 YAML 工业案例。** 每个案例目录包含 `scenario.yaml`、`tests.yaml`、可选 `reference.st` 与 `defective_examples/manifest.yaml`。未知字段与重复键都会被拒绝；Pydantic v2 模型与导出的 JSON Schema（`scenario schema v1.0`）构成双层校验。
+- **五态确定性验收。** 断言只基于冻结输入与扫描周期末输出，由纯确定性逻辑求值，不调用 LLM。编译通过只代表可以进入运行，绝不等于功能验收通过。
+- **可复现证据链。** 每次运行输出逐用例与合并 JSONL 轨迹、规范化 SHA-256 指纹、`result.json` 以及可选独立 HTML 报告；支持轨迹重放、差异对比、运行间回归对比。
+- **双向测试质量评估。** `TestQualityEngine` 运行参考实现与全部人工审核缺陷样本，分类实际观测结果，并以 `Detection Rate = Detected / Valid_Non_Equivalent` 计算检出率；编译失败、等价变异、不可判定样本单独列出，不混入分母。
+
+### 五态验收语义
+
+| 层级 | 取值 | 说明 |
+|---|---|---|
+| 单用例 `Verdict` | `PASS`、`FAIL`、`ERROR`、`UNSUPPORTED`、`INCONCLUSIVE` | `FAIL` 表示完整轨迹上已求值且至少一条断言失败；`ERROR` 覆盖编译/运行/轨迹/环境错误；`UNSUPPORTED` 表示后端能力不满足；`INCONCLUSIVE` 表示缺少可裁决的期望行为。 |
+| 场景 `AcceptanceOutcome` | `ACCEPTED`、`REJECTED`、`ERROR`、`UNSUPPORTED`、`INCONCLUSIVE` | 聚合顺序：编译失败 → `REJECTED`（`compile_failed`）；空套件 → `INCONCLUSIVE`；存在 `UNSUPPORTED`；存在 `FAIL` → `REJECTED`；存在 `ERROR`；存在 `INCONCLUSIVE`；全部 `PASS` → `ACCEPTED`。 |
+
+### 测试质量口径
+
+内置语料共有 **26** 个经人工审核的缺陷样本：**23** 个有效非等价逻辑缺陷、**2** 个编译错误样本、**1** 个等价变异样本。
+
+```text
+Detection Rate = Detected_Valid_Non_Equivalent / Valid_Non_Equivalent
+               = Detected / 23          # V0.1.0 语料分母，绝不是 / 26
+```
+
+`compile_error`、`equivalent_mutant`、`inconclusive` 三类单独展示，既不进入分子，也不进入分母。若不存在有效非等价样本，检出率输出 `null` 而非 `0.0`。
+
+## 已实现的工业案例库
+
+5 个案例均声明 `simulation_only: true`，默认使用 `iec61131-3-ed2` 方言并在 IronPLC v0.241.0 上实测运行。
+
+| 场景 ID | 名称 / Title | 类别 | 难度 | 用例数 | 缺陷样本数 |
+|---|---|---|---|---:|---:|
+| `motor_start_stop_001` | 电机启停与自锁急停控制 | `basic_control` | beginner | 8 | 5 |
+| `auto_counter_004` | 传感器脉冲自动计数与满批控制 | `counting` | beginner | 9 | 5 |
+| `traffic_light_003` | 十字路口交通灯状态机控制 | `state_machine` | intermediate | 8 | 5 |
+| `multi_conveyor_005` | 多级传送带逆序启动与顺序延时停机控制 | `sequential_control` | intermediate | 8 | 5 |
+| `conveyor_sorting_001` | 自动化分拣传送带综合控制 | `sorting` | advanced | 7 | 6 |
+| **合计** | | | | **40** | **26** |
+
+`conveyor_sorting_001` 是旗舰闭环案例：缺陷候选程序 `missing_sensor_fault_handler.st` 仅通过 6/7 个用例（`REJECTED`），修复后的 `reference.st` 通过 7/7（`ACCEPTED`）。
+
+## 快速上手
+
+### 环境要求
+
+- **Python 3.12+**
+- **[uv](https://docs.astral.sh/uv/)**：用于依赖同步与命令执行
+- **IronPLC v0.241.0** 二进制（必需 `ironplcc` 与 `ironplcmcp`；官方 Release 同时包含 `ironplcvm` 与 `ironplcvmd`）。适配层按 `PLC_FAT_GYM_IRONPLC_DIR` → `.tools/ironplc` → `PATH` 的顺序发现工具链。
+
+#### 安装 IronPLC v0.241.0
+
+**Linux x86_64（musl Release tar 包）：**
+
+```bash
+mkdir -p .tools/ironplc
+curl -fsSL -o /tmp/ironplcc-x86_64-linux-musl.tar.gz \
+  https://github.com/ironplc/ironplc/releases/download/v0.241.0/ironplcc-x86_64-linux-musl.tar.gz
+echo "7339d862d137def67c401647236cd4417557ee8c19f0891f5ce7faaab33c6449  /tmp/ironplcc-x86_64-linux-musl.tar.gz" | sha256sum -c -
+tar -xzf /tmp/ironplcc-x86_64-linux-musl.tar.gz -C .tools/ironplc
+chmod +x .tools/ironplc/ironplcc .tools/ironplc/ironplcvm .tools/ironplc/ironplcmcp .tools/ironplc/ironplcvmd
+export PLC_FAT_GYM_IRONPLC_DIR="$PWD/.tools/ironplc"
+```
+
+**macOS：** 从同一 `v0.241.0` Release 下载与架构匹配的 `ironplcc-x86_64-macos.tar.gz` 或 `ironplcc-aarch64-macos.tar.gz`，解压到 `.tools/ironplc`，赋予可执行权限，并设置 `export PLC_FAT_GYM_IRONPLC_DIR="$PWD/.tools/ironplc"`。
+
+**Windows x86_64（PowerShell）：**
+
+```powershell
+New-Item -ItemType Directory -Force -Path .tools/ironplc/downloads | Out-Null
+curl.exe -fsSL -o .tools/ironplc/downloads/ironplcc-x86_64-windows.exe `
+  "https://github.com/ironplc/ironplc/releases/download/v0.241.0/ironplcc-x86_64-windows.exe"
+$installDir = Join-Path (Get-Location) ".tools\ironplc"
+Start-Process -FilePath (Resolve-Path .tools/ironplc/downloads/ironplcc-x86_64-windows.exe) `
+  -ArgumentList "/S /D=$installDir" -Wait
+```
+
+Windows 资产是 NSIS 安装器，静默安装无需管理员权限；不要不带 `/S` 直接运行，否则会弹出 GUI 安装向导。
+
+### 运行最小闭环 Demo
+
+```bash
+uv sync --python 3.12
+uv run python examples/minimal_fat_demo.py
+```
+
+真实后端实测输出（节选）：
+
+```text
+PLC-FAT-Gym minimal closed-loop FAT demo
+Scenario: conveyor_sorting_001 - 自动化分拣传送带综合控制
+Suite   : 7 acceptance test cases
+Backend : real ironplc 0.241.0 (iec61131-3-ed2)
+
+=== Step 1: defective candidate (missing_sensor_fault_handler) ===
+  [PASS] tc01_normal_start
+  [PASS] tc02_normal_stop
+  [PASS] tc03_material_sorting
+  [PASS] tc04_material_counting
+  [FAIL] tc05_sensor_fault_alarm  <- scan 5: Conveyor expected False, got True
+  [PASS] tc06_fault_recovery
+  [PASS] tc07_repeated_start
+6/7 PASS
+Result: REJECTED
+First failure: tc05_sensor_fault_alarm @ scan 5: Conveyor expected False, got True
+
+=== Step 2: fixed reference implementation ===
+  [PASS] tc01_normal_start
+  [PASS] tc02_normal_stop
+  [PASS] tc03_material_sorting
+  [PASS] tc04_material_counting
+  [PASS] tc05_sensor_fault_alarm
+  [PASS] tc06_fault_recovery
+  [PASS] tc07_repeated_start
+7/7 PASS
+Result: ACCEPTED
+
+Closed-loop check: REJECTED -> ACCEPTED
+```
+
+### Python API
+
+```python
+from pathlib import Path
+from plc_fat_gym import AcceptanceEngine
+
+source = Path("scenarios/conveyor_sorting_001/reference.st").read_text(encoding="utf-8")
+
+with AcceptanceEngine() as engine:
+    report = engine.run_scenario("conveyor_sorting_001", source, program_id="reference")
+    print(report.outcome, f"{report.passed_cases}/{report.total_cases}")
+
+    quality = engine.evaluate_test_quality("conveyor_sorting_001")
+    print(quality.detected_count, quality.valid_non_equivalent_count, quality.detection_rate)
+```
+
+### CLI 常用命令
+
+```bash
+uv run plc-fat-gym --help
+uv run plc-fat-gym scenarios
+uv run plc-fat-gym show conveyor_sorting_001
+uv run plc-fat-gym backends
+
+uv run plc-fat-gym validate scenarios/conveyor_sorting_001/reference.st --scenario conveyor_sorting_001
+uv run plc-fat-gym compile scenarios/conveyor_sorting_001/reference.st --scenario conveyor_sorting_001
+
+# 缺陷候选：6/7 PASS，Result: REJECTED，返回非零退出码
+uv run plc-fat-gym run conveyor_sorting_001 \
+  scenarios/conveyor_sorting_001/defective_examples/missing_sensor_fault_handler.st
+
+# 参考实现：7/7 PASS，Result: ACCEPTED，可同时导出 HTML 报告
+uv run plc-fat-gym run conveyor_sorting_001 \
+  scenarios/conveyor_sorting_001/reference.st --html
+
+uv run plc-fat-gym quality conveyor_sorting_001
+uv run plc-fat-gym compare <run_id_a> <run_id_b>
+uv run plc-fat-gym report <run_id> --format both
+uv run plc-fat-gym mcp-serve
+```
+
+持久化运行结果位于 `artifacts/<run_id>/`，包含 `result.json`、合并的 `trace.jsonl` 与逐用例 `traces/<test_case_id>.jsonl`。`run` 打印结构化验收报告，`quality` 打印严格分母的测试质量报告。
+
+### Docker（隔离离线运行）
+
+```bash
+docker compose build
+docker compose run --rm plc-fat-gym scenarios
+```
+
+运行镜像安装官方 Linux IronPLC v0.241.0，以非 root 用户启动且不暴露任何网络服务。Compose 配置使用 `network_mode: none`、只读根文件系统、`no-new-privileges:true`、清空 capabilities，仅挂载可写的 `artifacts` 卷。
+
+## MCP 服务端
+
+PLC-FAT-Gym 提供基于官方 MCP Python SDK 的 stdio 服务端，共 **13** 个工具：
+
+| 分组 | 工具 |
+|---|---|
+| 发现与元数据 | `list_scenarios`、`get_scenario`、`get_io_schema`、`list_backends` |
+| 程序校验与编译 | `validate_program`、`compile_program` |
+| 执行与证据 | `run_scenario`、`run_suite`、`get_test_results`、`get_trace`、`compare_runs`、`export_report` |
+| 测试质量 | `evaluate_test_quality` |
+
+MCP 工具只接受受管场景 ID、候选源码与运行 ID，不接受 `host`、`ip`、`port`、`url` 或 `endpoint` 参数，也绝不连接外部 PLC。完整参数、返回字段与错误处理见 [docs/mcp-tools.md](docs/mcp-tools.md)。
+
+MCP 客户端配置示例（请把绝对路径替换为本机 checkout 路径；Windows 可使用正斜杠）：
+
+```json
+{
+  "mcpServers": {
+    "plc-fat-gym": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "/absolute/path/to/plc-fat-gym",
+        "run",
+        "plc-fat-gym",
+        "mcp-serve"
+      ],
+      "env": {
+        "PLC_FAT_GYM_IRONPLC_DIR": "/absolute/path/to/plc-fat-gym/.tools/ironplc"
+      }
+    }
+  }
+}
+```
+
+## 已实现能力与 Roadmap / 诚实限制
+
+### V0.1.0 已实现
+
+- 真实 IronPLC v0.241.0 后端：校验、编译 `.iplc`、模拟时间执行、逐周期轨迹归一化与真实能力报告。
+- 场景格式 `schema_version: "1.0"`、重复键拒绝、Pydantic + JSON Schema 双重校验；5 个完整工业案例、40 个独立用例、26 个人工审核缺陷样本。
+- `AcceptanceEngine`、`AssertionEngine`、`RegressionEngine`、`TestQualityEngine`；确定性虚拟时钟、输入保持语义、扫描末采样、严格类型比较、浮点容差与隔离临时沙箱。
+- JSONL 轨迹记录/重放/差异对比与 SHA-256 指纹；JSON 证据报告与自动转义的独立 HTML 报告。
+- Python API、Typer CLI（`scenarios`、`show`、`backends`、`validate`、`compile`、`run`、`quality`、`compare`、`report`、`mcp-serve`）与 13 工具 MCP stdio 服务端。
+- CI 工作流：安装真实 IronPLC、校验场景与 JSON Schema、核心层边界静态检查、覆盖率门禁测试与闭环 Demo 冒烟。
+
+### 尚未实现 / Roadmap
+
+| 项目 | V0.1.0 状态 | 计划 |
+|---|---|---|
+| 外部交互式逐周期单步 IPC | **未实现**；`supports_interactive_step_ipc = false` | 不伪造支持；仅在验证 IronPLC 变量访问路径后重新评估 |
+| OpenPLC 后端 | 未交付 | V0.2+ 路线：仅外部进程/容器隔离、回环/隔离通信，遵守 GPL 边界 |
+| PLCSIM Advanced 后端 | 未交付 | V0.3 路线预留/stub |
+| CODESYS 后端 | 未交付 | V0.4 路线预留/stub |
+| 自动随机变异生成 | 未进入计分语料 | 仅可作候选探索；计分缺陷保持人工审核分类 |
+| 真实 PLC / 现场总线 / 硬件 I/O | **永不计划** | 纯虚拟红线禁止 |
+| 功能安全认证 | **未认证且永不宣称** | 不在范围内；安全系统须使用认证工具与有资质工程师 |
+
+### V0.1 后端已知限制
+
+- **无原生外部逐周期激励 API：** IronPLC v0.241.0 的 `ironplcmcp run` 拒绝 `stimuli`。PLC-FAT-Gym 通过编译型 IEC 61131-3 激励测试台注入按扫描号预排的输入；输入只能在编译好的扫描边界改变，不支持运行中外部闭环反馈。
+- **IronPLC 运行时上限：** 每次 `execute` 最多 1,000 条轨迹样本、64 个跟踪变量、60,000 ms 模拟时间、5,000 ms 服务器墙钟。PLC-FAT-Gym 的硬上限为 1,000 扫描、60,000 ms 模拟时长、15 s 墙钟超时、8 MiB 轨迹预算与 256 KiB 候选源码。超限一律显式失败，轨迹绝不静默截断。
+- **单容器单 PROGRAM：** IronPLC 当前每个容器只运行一个 `PROGRAM` 实例。含 `TON`、`CTU` 等标准功能块的状态程序请写成 `PROGRAM Main`；内部实例化 FB 的 `FUNCTION_BLOCK` 候选可能触发 IronPLC codegen `P9999`。复合时间字面量（如 `T#1s500ms`）被解析器拒绝，应写成 `T#1500ms`。
+- **轨迹类型覆盖：** IronPLC 轨迹无法直接渲染结构体、数组、FB 实例或引用；场景 I/O 应围绕基本类型设计。
+
+## 安全与认证边界
+
+> **PLC-FAT-Gym 是面向 AI Agent 的虚拟调试研究与实训验收基础设施。本工具仅在隔离的虚拟软件 PLC 环境中运行候选 IEC 61131-3 Structured Text 程序并按场景执行验收断言。本工具不具备 IEC 61508、IEC 62061、ISO 13849 或任何其他工业功能安全标准的认证、评估或合格评定；不得用于设计、验证、批准或放行任何安全相关控制系统/安全功能；不可替代真实工业现场的硬件在环测试（HIL）、安全 PLC 认证及现场工厂验收/现场验收测试（FAT/SAT）。任何真实产线的部署、调试或安全决策必须由具备资质的工程师与相应认证流程完成。**
+
+关键边界（规范性全文见 [docs/safety-boundaries.md](docs/safety-boundaries.md)）：
+
+- **纯粹虚拟：** 不连接生产 PLC、现场总线、真实执行器、串口/USB 设备或硬件下载路径；不存在 `--host`、`--plc-ip`、`--url` 或网段扫描/设备发现能力。
+- **AI 代码视为不可信输入：** 候选 ST 程序按不可信输入处理。每次运行使用独立临时会话、安全文件名/标识符校验、源码大小与时长上限、输出/轨迹上限和结构化诊断；HTML 报告对不可信文本做严格转义。
+- **不构成安全放行：** `ACCEPTED` 只表示某候选程序在固定的虚拟后端版本、方言、场景版本与时间线下通过确定性断言，不代表真实设备、其他编译器/方言、HIL、SIL/PL 等级或现场安全结论。
+
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [docs/research.md](docs/research.md) | 带日期的生态调研、竞品/文献对比、许可证兼容分析与证据索引 |
+| [docs/architecture.md](docs/architecture.md) | 系统设计、分层契约与架构不变量 |
+| [docs/backend-adapter.md](docs/backend-adapter.md) | IronPLC v0.241.0 真实后端实测、能力探测、激励测试台设计与适配 API |
+| [docs/scenario-format.md](docs/scenario-format.md) | 场景格式 `schema_version: "1.0"`、YAML 目录、断言/用例语义与缺陷分类口径 |
+| [docs/mcp-tools.md](docs/mcp-tools.md) | 13 个 MCP 工具的输入/输出、错误处理、资源限制与客户端配置 |
+| [docs/safety-boundaries.md](docs/safety-boundaries.md) | 纯虚拟红线、不可信 AI 代码隔离与功能安全免责声明 |
+
+## 贡献、安全与许可
+
+欢迎贡献新的工业案例、人工审核缺陷样本、后端适配器与文档。提交 PR 前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题请按 [SECURITY.md](SECURITY.md) 私下上报。
+
+版本变更见 [CHANGELOG.md](CHANGELOG.md)。本项目采用 [MIT License](LICENSE)，第三方依赖核对说明附在该文件末尾。

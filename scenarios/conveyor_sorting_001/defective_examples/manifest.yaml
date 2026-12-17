@@ -1,0 +1,62 @@
+schema_version: "1.0"
+defects:
+  - id: missing_sensor_fault_handler
+    file: missing_sensor_fault_handler.st
+    name: 忽略传感器异常信号无报警无停机保护
+    name_en: Sensor fault signal ignored with no alarm or stop protection
+    description: 程序完全未处理 SensorFault/FaultReset，故障发生时主传送带继续运行、推杆不关闭且 FaultAlarm 恒为 FALSE，并在报警期间继续响应物料脉冲计数；违反 R005/R006，在传感器异常测试首个故障扫描即被检出。
+    description_en: The program ignores SensorFault/FaultReset entirely; on a fault the conveyor keeps running, diverters stay active, FaultAlarm stays FALSE and part pulses keep counting. Violates R005/R006 and is detected on the first sensor-fault scan.
+    category: valid_non_equivalent
+    defect_type: missing_fault_handler
+    target_requirement_ids: [R005, R006]
+    reviewed_by: human_curated
+  - id: swapped_diverters
+    file: swapped_diverters.st
+    name: 金属与非金属推杆分类反接
+    name_en: Metal and non-metal diverter classification swapped
+    description: 分类分支接反：MetalSensor=TRUE 的金属物料被置位到 DiverterB 并计入 CountB，非金属物料被置位到 DiverterA 并计入 CountA，违反 R003/R004 的分类与计数对应关系。
+    description_en: The classification branches are swapped; MetalSensor=TRUE metal parts set DiverterB and increment CountB, while non-metal parts set DiverterA and increment CountA, violating R003/R004.
+    category: valid_non_equivalent
+    defect_type: swapped_classification
+    target_requirement_ids: [R003, R004]
+    reviewed_by: human_curated
+  - id: double_count_bug
+    file: double_count_bug.st
+    name: 未用边沿检测导致长脉冲重复计数
+    name_en: Missing edge detection repeatedly counts a held sensor pulse
+    description: 计数逻辑未使用 R_TRIG，直接以 PartSensor 电平作为计数条件；PartSensor 持续 TRUE 时每个扫描周期 CountA/CountB 都加一并重新触发推杆，违反 R003/R004 的上升沿单次计数要求，被长脉冲防重计用例检出。
+    description_en: Counting uses the PartSensor level directly instead of R_TRIG; while PartSensor stays TRUE, CountA/CountB increments every scan and the diverter is re-triggered, violating the R003/R004 one-count-per-rising-edge rule and detected by the long-pulse anti-double-count test.
+    category: valid_non_equivalent
+    defect_type: level_trigger
+    target_requirement_ids: [R003, R004]
+    reviewed_by: human_curated
+  - id: total_count_mismatch
+    file: total_count_mismatch.st
+    name: 总计数只统计A类漏算B类
+    name_en: Total count only sums class A and omits class B
+    description: TotalCount 被写成 TotalCount := CountA，非金属 B 类物料被 CountB 计数后未计入总计数，TotalCount 与 CountA+CountB 不一致，违反 R004。
+    description_en: TotalCount is assigned TotalCount := CountA, omitting CountB for non-metal class-B parts; TotalCount no longer equals CountA+CountB, violating R004.
+    category: valid_non_equivalent
+    defect_type: total_count_mismatch
+    target_requirement_ids: [R004]
+    reviewed_by: human_curated
+  - id: fault_auto_clears_without_reset
+    file: fault_auto_clears_without_reset.st
+    name: 故障报警未锁存且无需复位自动清除
+    name_en: Fault alarm not latched and auto-clears without FaultReset
+    description: FaultAlarm 仅跟随 SensorFault 电平，SensorFault 变为 FALSE 后无需 FaultReset 即自动清零报警，违反 R005/R006 的故障锁存与复位条件。
+    description_en: FaultAlarm follows the SensorFault level only; when SensorFault returns FALSE the alarm clears automatically without FaultReset, violating the R005/R006 latch and reset condition.
+    category: valid_non_equivalent
+    defect_type: fault_latch
+    target_requirement_ids: [R005, R006]
+    reviewed_by: human_curated
+  - id: type_error_sample
+    file: type_error_sample.st
+    name: 将BOOL赋给INT变量导致编译类型错误
+    name_en: Assigning BOOL to INT variable causes compile type error
+    description: 金属分类分支中写有 CountA := MetalSensor，把 BOOL 类型输入赋给 INT 类型输出变量，IronPLC 语义检查阶段报类型不匹配并编译失败；该样本归类为 compile_error，用于验证其从有效缺陷检出率分母中剥离。
+    description_en: The metal branch contains CountA := MetalSensor, assigning a BOOL input to an INT output; IronPLC semantic checking fails compilation with a type mismatch. Classified as compile_error and excluded from the valid-defect detection denominator.
+    category: compile_error
+    defect_type: type_error
+    target_requirement_ids: []
+    reviewed_by: human_curated

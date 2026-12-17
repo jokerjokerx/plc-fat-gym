@@ -1,0 +1,80 @@
+schema_version: "1.0"
+id: traffic_light_003
+name: 十字路口交通灯状态机控制
+name_en: Intersection Traffic Light State Machine
+description: 基于真实 TON 定时器的十字路口交通灯四相位循环状态机。Enable=FALSE 时为全红安全态（State 0）；Enable=TRUE 时按南北绿(60ms)→南北黄(30ms)→东西绿(60ms)→东西黄(30ms)循环；FaultMode=TRUE 时进入故障黄灯警示态（State 9，南北与东西黄灯同时闪烁常亮）；任意时刻南北绿灯与东西绿灯绝对互斥。
+description_en: Four-phase intersection traffic light state machine driven by real TON timers. Enable=FALSE selects the all-red safe state (State 0); Enable=TRUE cycles NS_Green(60ms) -> NS_Yellow(30ms) -> EW_Green(60ms) -> EW_Yellow(30ms); FaultMode=TRUE selects the warning state (State 9, both yellows on, greens and reds off); NS_Green and EW_Green are mutually exclusive at every scan.
+category: state_machine
+difficulty: intermediate
+environment:
+  simulation_only: true
+  scan_interval_ms: 10
+  duration_ms: 5000
+  max_scans: 500
+  dialect: iec61131-3-ed2
+inputs:
+  Enable:
+    type: BOOL
+    initial: false
+    description: 交通灯使能（FALSE 为全红安全态）
+    description_en: Traffic light enable (FALSE selects all-red safe state)
+  FaultMode:
+    type: BOOL
+    initial: false
+    description: 故障模式（TRUE 进入故障黄灯警示态，优先级高于 Enable）
+    description_en: Fault mode (TRUE enters fault yellow warning state; overrides Enable)
+outputs:
+  NS_Green:
+    type: BOOL
+    initial: false
+    description: 南北方向绿灯
+    description_en: North-South green lamp
+  NS_Yellow:
+    type: BOOL
+    initial: false
+    description: 南北方向黄灯
+    description_en: North-South yellow lamp
+  NS_Red:
+    type: BOOL
+    initial: true
+    description: 南北方向红灯
+    description_en: North-South red lamp
+  EW_Green:
+    type: BOOL
+    initial: false
+    description: 东西方向绿灯
+    description_en: East-West green lamp
+  EW_Yellow:
+    type: BOOL
+    initial: false
+    description: 东西方向黄灯
+    description_en: East-West yellow lamp
+  EW_Red:
+    type: BOOL
+    initial: true
+    description: 东西方向红灯
+    description_en: East-West red lamp
+  StateCode:
+    type: INT
+    initial: 0
+    description: 当前状态码（0 全红安全态，1 南北绿，2 南北黄，3 东西绿，4 东西黄，9 故障黄灯警示态）
+    description_en: Current state code (0 all-red safe, 1 NS green, 2 NS yellow, 3 EW green, 4 EW yellow, 9 fault yellow warning)
+requirements:
+  - id: R001
+    description: Enable=FALSE 时处于 State 0 全红安全态：NS_Red=TRUE、EW_Red=TRUE，其余四灯为 FALSE，StateCode=0。
+    description_en: 'With Enable=FALSE the controller is in State 0 all-red safe state: NS_Red=TRUE, EW_Red=TRUE, the other four lamps FALSE, StateCode=0.'
+  - id: R002
+    description: Enable=TRUE 且 FaultMode=FALSE 时进入 State 1 相位：NS_Green=TRUE、EW_Red=TRUE，其余灯灭，StateCode=1，持续 60ms（TON PT=T#60ms）。
+    description_en: 'With Enable=TRUE and FaultMode=FALSE the controller enters State 1: NS_Green=TRUE, EW_Red=TRUE, other lamps off, StateCode=1, held for 60 ms by a TON with PT=T#60ms.'
+  - id: R003
+    description: State 1 定时到达后进入 State 2：NS_Yellow=TRUE、EW_Red=TRUE，其余灯灭，StateCode=2，持续 30ms（TON PT=T#30ms）。
+    description_en: 'After State 1 times out the controller enters State 2: NS_Yellow=TRUE, EW_Red=TRUE, other lamps off, StateCode=2, held for 30 ms by a TON with PT=T#30ms.'
+  - id: R004
+    description: State 2 之后进入 State 3：NS_Red=TRUE、EW_Green=TRUE，StateCode=3，持续 60ms（TON PT=T#60ms）；随后进入 State 4：NS_Red=TRUE、EW_Yellow=TRUE，StateCode=4，持续 30ms（TON PT=T#30ms）；之后循环回到 State 1。
+    description_en: 'After State 2 the controller enters State 3: NS_Red=TRUE, EW_Green=TRUE, StateCode=3, held for 60 ms; then State 4: NS_Red=TRUE, EW_Yellow=TRUE, StateCode=4, held for 30 ms; then loops back to State 1.'
+  - id: R005
+    description: 强安全互斥：任意扫描周期 NS_Green 与 EW_Green 绝不允许同时为 TRUE；每个相位只允许本相位规定的灯组合为 TRUE。
+    description_en: 'Hard safety interlock: NS_Green and EW_Green must never be TRUE in the same scan cycle; each phase asserts only its specified lamp combination.'
+  - id: R006
+    description: FaultMode=TRUE（优先于 Enable）立即进入 State 9 故障黄灯警示态：NS_Yellow=TRUE、EW_Yellow=TRUE，其余四灯灭，StateCode=9；FaultMode 清除后 Enable=FALSE 回到 State 0 全红安全态，Enable=TRUE 则从 State 1 重新计时循环。
+    description_en: 'FaultMode=TRUE (overriding Enable) immediately enters State 9 warning: NS_Yellow=TRUE, EW_Yellow=TRUE, all four other lamps FALSE, StateCode=9; once FaultMode clears, Enable=FALSE returns to State 0 all-red, while Enable=TRUE restarts from State 1 with fresh timing.'

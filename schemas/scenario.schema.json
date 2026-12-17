@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "EnvironmentSpec": {
+      "additionalProperties": false,
+      "description": "Execution environment constraints for a scenario.",
+      "properties": {
+        "simulation_only": {
+          "const": true,
+          "default": true,
+          "title": "Simulation Only",
+          "type": "boolean"
+        },
+        "scan_interval_ms": {
+          "default": 10,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Scan Interval Ms",
+          "type": "integer"
+        },
+        "duration_ms": {
+          "default": 1000,
+          "maximum": 60000,
+          "minimum": 1,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "max_scans": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Scans"
+        },
+        "dialect": {
+          "default": "iec61131-3-ed2",
+          "title": "Dialect",
+          "type": "string"
+        }
+      },
+      "title": "EnvironmentSpec",
+      "type": "object"
+    },
+    "RequirementSpec": {
+      "additionalProperties": false,
+      "description": "A natural-language functional requirement a program must satisfy.",
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "description_en": {
+          "default": "",
+          "title": "Description En",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "description"
+      ],
+      "title": "RequirementSpec",
+      "type": "object"
+    },
+    "ScenarioIOSpec": {
+      "additionalProperties": false,
+      "description": "One PLC input or output variable exposed by a scenario.",
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "initial": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Initial"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "description_en": {
+          "default": "",
+          "title": "Description En",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ScenarioIOSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root model for ``scenario.yaml``.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "name_en": {
+      "default": "",
+      "title": "Name En",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "description_en": {
+      "default": "",
+      "title": "Description En",
+      "type": "string"
+    },
+    "category": {
+      "minLength": 1,
+      "title": "Category",
+      "type": "string"
+    },
+    "difficulty": {
+      "default": "beginner",
+      "enum": [
+        "beginner",
+        "intermediate",
+        "advanced"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
+    "environment": {
+      "$ref": "#/$defs/EnvironmentSpec"
+    },
+    "inputs": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ScenarioIOSpec"
+      },
+      "minProperties": 1,
+      "title": "Inputs",
+      "type": "object"
+    },
+    "outputs": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ScenarioIOSpec"
+      },
+      "minProperties": 1,
+      "title": "Outputs",
+      "type": "object"
+    },
+    "requirements": {
+      "items": {
+        "$ref": "#/$defs/RequirementSpec"
+      },
+      "title": "Requirements",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "category",
+    "inputs",
+    "outputs"
+  ],
+  "title": "ScenarioSpec",
+  "type": "object"
+}

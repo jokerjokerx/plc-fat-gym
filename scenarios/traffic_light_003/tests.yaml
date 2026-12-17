@@ -1,0 +1,410 @@
+schema_version: "1.0"
+scenario_id: traffic_light_003
+test_cases:
+  - id: tc01_initial_all_red
+    name: 初始禁用为全红安全态
+    name_en: Initial disabled all-red safe state
+    category: initialization
+    requirement_ids: [R001, R005]
+    steps:
+      - scan: 0
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 1
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 2
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+
+  - id: tc02_enable_ns_green
+    name: 使能启动进入南北绿灯相位并保持
+    name_en: Enable starts NS green phase and holds it
+    category: normal
+    requirement_ids: [R002, R005]
+    steps:
+      - scan: 0
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 1
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 2
+        set: { Enable: true, FaultMode: false }
+      - scan: 3
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 4
+        set: { Enable: true, FaultMode: false }
+      - scan: 5
+        set: { Enable: true, FaultMode: false }
+      - scan: 6
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+
+  - id: tc03_ns_green_to_yellow_timer
+    name: 南北绿灯定时到点切换南北黄灯
+    name_en: NS green times out into NS yellow
+    category: normal
+    requirement_ids: [R003, R002]
+    steps:
+      - scan: 0
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 1
+        set: { Enable: true, FaultMode: false }
+      - scan: 2
+        set: { Enable: true, FaultMode: false }
+      - scan: 3
+        set: { Enable: true, FaultMode: false }
+      - scan: 4
+        set: { Enable: true, FaultMode: false }
+      - scan: 5
+        set: { Enable: true, FaultMode: false }
+      - scan: 6
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 7
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 8
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 9
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+
+  - id: tc04_ew_green_mutex
+    name: 定时切换东西绿灯且南北绿灯关闭互斥
+    name_en: Timed switch to EW green with NS green interlocked off
+    category: normal
+    requirement_ids: [R004, R005]
+    steps:
+      - scan: 0
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 1
+        set: { Enable: true, FaultMode: false }
+      - scan: 2
+        set: { Enable: true, FaultMode: false }
+      - scan: 3
+        set: { Enable: true, FaultMode: false }
+      - scan: 4
+        set: { Enable: true, FaultMode: false }
+      - scan: 5
+        set: { Enable: true, FaultMode: false }
+      - scan: 6
+        set: { Enable: true, FaultMode: false }
+      - scan: 7
+        set: { Enable: true, FaultMode: false }
+      - scan: 8
+        set: { Enable: true, FaultMode: false }
+      - scan: 9
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 10
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
+      - scan: 11
+        set: { Enable: true, FaultMode: false }
+      - scan: 12
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
+      - scan: 13
+        set: { Enable: true, FaultMode: false }
+      - scan: 14
+        set: { Enable: true, FaultMode: false }
+      - scan: 15
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
+
+  - id: tc05_full_cycle
+    name: 完整四相位循环并回到南北绿灯
+    name_en: Full four-phase cycle returning to NS green
+    category: normal
+    requirement_ids: [R004, R002, R003, R005]
+    steps:
+      - scan: 0
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 1
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 2
+        set: { Enable: true, FaultMode: false }
+      - scan: 3
+        set: { Enable: true, FaultMode: false }
+      - scan: 4
+        set: { Enable: true, FaultMode: false }
+      - scan: 5
+        set: { Enable: true, FaultMode: false }
+      - scan: 6
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 7
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 8
+        set: { Enable: true, FaultMode: false }
+      - scan: 9
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 10
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
+      - scan: 11
+        set: { Enable: true, FaultMode: false }
+      - scan: 12
+        set: { Enable: true, FaultMode: false }
+      - scan: 13
+        set: { Enable: true, FaultMode: false }
+      - scan: 14
+        set: { Enable: true, FaultMode: false }
+      - scan: 15
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
+      - scan: 16
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 4 }
+      - scan: 17
+        set: { Enable: true, FaultMode: false }
+      - scan: 18
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 4 }
+      - scan: 19
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 20
+        set: { Enable: true, FaultMode: false }
+      - scan: 21
+        set: { Enable: true, FaultMode: false }
+      - scan: 22
+        set: { Enable: true, FaultMode: false }
+      - scan: 23
+        set: { Enable: true, FaultMode: false }
+      - scan: 24
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 25
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 26
+        set: { Enable: true, FaultMode: false }
+      - scan: 27
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 28
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
+      - scan: 29
+        set: { Enable: true, FaultMode: false }
+      - scan: 30
+        set: { Enable: true, FaultMode: false }
+      - scan: 31
+        set: { Enable: true, FaultMode: false }
+      - scan: 32
+        set: { Enable: true, FaultMode: false }
+      - scan: 33
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
+      - scan: 34
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 4 }
+      - scan: 35
+        set: { Enable: true, FaultMode: false }
+      - scan: 36
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 4 }
+      - scan: 37
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 38
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+
+  - id: tc06_fault_warning_and_recovery
+    name: 故障黄灯警示态优先级与恢复重新计时
+    name_en: Fault yellow warning priority and recovery restart
+    category: fault
+    requirement_ids: [R006, R005]
+    steps:
+      - scan: 0
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 1
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 2
+        set: { Enable: true, FaultMode: false }
+      - scan: 3
+        set: { Enable: true, FaultMode: true }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 9 }
+      - scan: 4
+        set: { Enable: false, FaultMode: true }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 9 }
+      - scan: 5
+        set: { Enable: true, FaultMode: true }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 9 }
+      - scan: 6
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 7
+        set: { Enable: true, FaultMode: false }
+      - scan: 8
+        set: { Enable: true, FaultMode: false }
+      - scan: 9
+        set: { Enable: true, FaultMode: false }
+      - scan: 10
+        set: { Enable: true, FaultMode: false }
+      - scan: 11
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 12
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 13
+        set: { Enable: true, FaultMode: false }
+      - scan: 14
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 15
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
+      - scan: 16
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 17
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 18
+        set: { Enable: true, FaultMode: false }
+      - scan: 19
+        set: { Enable: true, FaultMode: false }
+      - scan: 20
+        set: { Enable: true, FaultMode: false }
+      - scan: 21
+        set: { Enable: true, FaultMode: false }
+      - scan: 22
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 23
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 24
+        set: { Enable: false, FaultMode: true }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: true, EW_Red: false, StateCode: 9 }
+      - scan: 25
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+
+  - id: tc07_disable_returns_all_red
+    name: 中途禁用立即回到全红安全态
+    name_en: Disabling mid-cycle returns to all-red immediately
+    category: fault
+    requirement_ids: [R006, R001, R005]
+    steps:
+      - scan: 0
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 1
+        set: { Enable: true, FaultMode: false }
+      - scan: 2
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 3
+        set: { Enable: true, FaultMode: false }
+      - scan: 4
+        set: { Enable: true, FaultMode: false }
+      - scan: 5
+        set: { Enable: true, FaultMode: false }
+      - scan: 6
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 7
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 8
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 9
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 10
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 11
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 12
+        set: { Enable: true, FaultMode: false }
+      - scan: 13
+        set: { Enable: true, FaultMode: false }
+      - scan: 14
+        set: { Enable: true, FaultMode: false }
+      - scan: 15
+        set: { Enable: true, FaultMode: false }
+      - scan: 16
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 17
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 18
+        set: { Enable: true, FaultMode: false }
+      - scan: 19
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 20
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }
+      - scan: 21
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+
+  - id: tc08_disable_resume_fresh_timer
+    name: 禁用后重新使能从相位1重新计时
+    name_en: Re-enable after disable restarts fresh timing from phase 1
+    category: recovery
+    requirement_ids: [R006, R002, R003]
+    steps:
+      - scan: 0
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 1
+        set: { Enable: true, FaultMode: false }
+      - scan: 2
+        set: { Enable: true, FaultMode: false }
+      - scan: 3
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 4
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 5
+        set: { Enable: false, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 0 }
+      - scan: 6
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 7
+        set: { Enable: true, FaultMode: false }
+      - scan: 8
+        set: { Enable: true, FaultMode: false }
+      - scan: 9
+        set: { Enable: true, FaultMode: false }
+      - scan: 10
+        set: { Enable: true, FaultMode: false }
+      - scan: 11
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: true, NS_Yellow: false, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 1 }
+      - scan: 12
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 13
+        set: { Enable: true, FaultMode: false }
+      - scan: 14
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: true, NS_Red: false, EW_Green: false, EW_Yellow: false, EW_Red: true, StateCode: 2 }
+      - scan: 15
+        set: { Enable: true, FaultMode: false }
+        expect: { NS_Green: false, NS_Yellow: false, NS_Red: true, EW_Green: true, EW_Yellow: false, EW_Red: false, StateCode: 3 }

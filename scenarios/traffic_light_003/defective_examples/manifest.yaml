@@ -1,0 +1,52 @@
+schema_version: "1.0"
+defects:
+  - id: both_green_hazard
+    file: both_green_hazard.st
+    name: 相位切换未关闭对向绿灯导致双绿冲突
+    name_en: Phase switch leaves opposing green on causing conflict
+    description: 进入东西绿灯相位（State 3）时未关闭南北绿灯，NS_Green 与 EW_Green 同时为 TRUE，直接违反 R005 的绿绿互斥安全约束。
+    description_en: Entering the East-West green phase (State 3) fails to extinguish the North-South green; NS_Green and EW_Green are TRUE together, directly violating the R005 green-green interlock.
+    category: valid_non_equivalent
+    defect_type: green_interlock
+    target_requirement_ids: [R005]
+    reviewed_by: human_curated
+  - id: wrong_timer_preset
+    file: wrong_timer_preset.st
+    name: 绿灯相位定时预设值写错
+    name_en: Wrong green-phase timer preset
+    description: 南北绿灯与东西绿灯的 TON 预设值写成 T#40ms 而非 T#60ms，绿灯相位提前 20ms 结束并切换，违反 R002/R004 的定时要求。
+    description_en: The NS and EW green TON presets are T#40ms instead of T#60ms, ending the green phases 20 ms early and shifting every subsequent transition, violating R002/R004 timing.
+    category: valid_non_equivalent
+    defect_type: timer_preset
+    target_requirement_ids: [R002, R004]
+    reviewed_by: human_curated
+  - id: missing_yellow_phase
+    file: missing_yellow_phase.st
+    name: 缺少黄灯过渡相位
+    name_en: Missing yellow transition phases
+    description: 相位推进时从南北绿灯直接跳到东西绿灯、从东西绿灯直接跳回南北绿灯，State 2 与 State 4 黄灯过渡相位永远不会出现，违反 R003/R004。
+    description_en: Phase transitions jump directly from NS green to EW green and from EW green back to NS green; the State 2 and State 4 yellow phases never appear, violating R003/R004.
+    category: valid_non_equivalent
+    defect_type: missing_phase
+    target_requirement_ids: [R003, R004]
+    reviewed_by: human_curated
+  - id: fault_mode_ignored
+    file: fault_mode_ignored.st
+    name: 忽略故障黄灯模式
+    name_en: Fault mode ignored
+    description: 状态机完全未处理 FaultMode，FaultMode=TRUE 时仍按正常四相位循环运行，不进入 State 9 故障黄灯警示态，违反 R006。
+    description_en: The state machine never handles FaultMode; with FaultMode=TRUE it keeps cycling the normal four phases instead of entering State 9 warning, violating R006.
+    category: valid_non_equivalent
+    defect_type: fault_mode
+    target_requirement_ids: [R006]
+    reviewed_by: human_curated
+  - id: disable_keeps_green
+    file: disable_keeps_green.st
+    name: 中途禁用后未回到全红安全态
+    name_en: Disable does not return to all-red safe state
+    description: Enable 只在初始启动时使用，运行过程中 Enable=FALSE 不会强制回到 State 0 全红安全态，相位循环与绿灯继续运行，违反 R001/R006。
+    description_en: Enable is only consulted for initial startup; once running, Enable=FALSE does not force State 0 all-red, and phase cycling with green lamps continues, violating R001/R006.
+    category: valid_non_equivalent
+    defect_type: disable_safety
+    target_requirement_ids: [R001, R006]
+    reviewed_by: human_curated

@@ -1,0 +1,103 @@
+schema_version: "1.0"
+id: conveyor_sorting_001
+name: 自动化分拣传送带综合控制
+name_en: Automated Conveyor Sorting Line Control
+description: 工业自动化分拣传送带综合控制单元（旗舰案例）。Start 启动并自锁 Conveyor，Stop 优先于 Start 并关闭两个分拣推杆但保留计数；仅在 Conveyor=TRUE 且无故障时用 R_TRIG 检测 PartSensor 上升沿，按 MetalSensor 分类：金属置位 DiverterA 且 CountA 加一，非金属置位 DiverterB 且 CountB 加一，DiverterA/DiverterB 任意扫描严格互斥且由 TON(T#40ms) 脉冲自动复位；TotalCount 始终等于 CountA+CountB，长脉冲不重复计数；SensorFault=TRUE 立即停带、关闭推杆并锁存 FaultAlarm，报警期间忽略物料脉冲与 Start；仅 SensorFault=FALSE 且 FaultReset=TRUE 时清除报警并可经 Start 恢复运行与累计计数；运行中重复 Start 保持平稳、不复位计数。
+description_en: "Industrial automated conveyor sorting line (flagship scenario). Start starts and latches Conveyor; Stop overrides Start, closes both diverters and keeps counts. Only while Conveyor=TRUE without fault, an R_TRIG detects PartSensor rising edges and classifies by MetalSensor: metal sets DiverterA and increments CountA, non-metal sets DiverterB and increments CountB; DiverterA and DiverterB are strictly mutually exclusive at every scan and each TON(T#40ms) pulse resets automatically; TotalCount always equals CountA+CountB and a long PartSensor pulse counts once. SensorFault=TRUE immediately stops the belt, closes diverters and latches FaultAlarm; while alarmed material pulses and Start are ignored; only SensorFault=FALSE with FaultReset=TRUE clears the alarm, after which Start resumes operation with cumulative counting; repeated Start while running keeps stable operation without resetting counts."
+category: sorting
+difficulty: advanced
+environment:
+  simulation_only: true
+  scan_interval_ms: 10
+  duration_ms: 1200
+  max_scans: 120
+  dialect: iec61131-3-ed2
+inputs:
+  Start:
+    type: BOOL
+    initial: false
+    description: 启动按钮（TRUE 启动并自锁主传送带）
+    description_en: Start pushbutton (TRUE starts and latches the main conveyor)
+  Stop:
+    type: BOOL
+    initial: false
+    description: 停止按钮（TRUE 优先于 Start，停带并关闭推杆、保留计数）
+    description_en: Stop pushbutton (TRUE overrides Start, stops the belt, closes diverters and keeps counts)
+  PartSensor:
+    type: BOOL
+    initial: false
+    description: 物料到达光电传感器（R_TRIG 上升沿检测新物料）
+    description_en: Part arrival photoelectric sensor (R_TRIG rising edge detects a new part)
+  MetalSensor:
+    type: BOOL
+    initial: false
+    description: 金属识别传感器（TRUE=金属 A 类，FALSE=非金属 B 类，在物料上升沿采样）
+    description_en: Metal identification sensor (TRUE=metal class A, FALSE=non-metal class B, sampled on the part rising edge)
+  SensorFault:
+    type: BOOL
+    initial: false
+    description: 传感器异常信号（断线/粘连故障，TRUE 立即停带并锁存报警）
+    description_en: Sensor fault signal (broken/stuck sensor; TRUE stops the belt immediately and latches the alarm)
+  FaultReset:
+    type: BOOL
+    initial: false
+    description: 故障复位按钮（仅 SensorFault=FALSE 且 FaultReset=TRUE 时清除 FaultAlarm）
+    description_en: Fault reset pushbutton (clears FaultAlarm only when SensorFault=FALSE and FaultReset=TRUE)
+outputs:
+  Conveyor:
+    type: BOOL
+    initial: false
+    description: 主传送带运行输出（Start 自锁，Stop/故障立即停止）
+    description_en: Main conveyor running output (latched by Start, stopped immediately by Stop or fault)
+  DiverterA:
+    type: BOOL
+    initial: false
+    description: 金属 A 类分拣推杆（TON T#40ms 脉冲，与 DiverterB 严格互斥）
+    description_en: Metal class-A diverter pusher (TON T#40ms pulse, strictly interlocked against DiverterB)
+  DiverterB:
+    type: BOOL
+    initial: false
+    description: 非金属 B 类分拣推杆（TON T#40ms 脉冲，与 DiverterA 严格互斥）
+    description_en: Non-metal class-B diverter pusher (TON T#40ms pulse, strictly interlocked against DiverterA)
+  CountA:
+    type: INT
+    initial: 0
+    description: A 类（金属）物料累计计数
+    description_en: Cumulative count of class-A (metal) parts
+  CountB:
+    type: INT
+    initial: 0
+    description: B 类（非金属）物料累计计数
+    description_en: Cumulative count of class-B (non-metal) parts
+  TotalCount:
+    type: INT
+    initial: 0
+    description: 总分拣计数（始终等于 CountA + CountB）
+    description_en: Total sorted count (always equals CountA + CountB)
+  FaultAlarm:
+    type: BOOL
+    initial: false
+    description: 传感器异常报警锁存（仅复位条件满足时清除）
+    description_en: Latched sensor fault alarm (cleared only when reset condition is met)
+requirements:
+  - id: R001
+    description: 初始状态下 Conveyor=FALSE、DiverterA=FALSE、DiverterB=FALSE、FaultAlarm=FALSE，CountA=0、CountB=0、TotalCount=0。
+    description_en: At the initial scan Conveyor=FALSE, DiverterA=FALSE, DiverterB=FALSE, FaultAlarm=FALSE, CountA=0, CountB=0 and TotalCount=0.
+  - id: R002
+    description: 无故障报警且 Stop=FALSE 时，Start=TRUE 启动并自锁 Conveyor=TRUE，松开 Start 后保持运行；Stop=TRUE 优先于 Start，立即停止 Conveyor=FALSE 并关闭两个分拣推杆（DiverterA=DiverterB=FALSE），但保留已分拣的 CountA、CountB 与 TotalCount；Start 与 Stop 同时为 TRUE 时不启动，运行中同时为 TRUE 时停止。
+    description_en: With no fault alarm and Stop=FALSE, Start=TRUE starts and latches Conveyor=TRUE and the conveyor keeps running after Start is released; Stop=TRUE overrides Start, immediately stops Conveyor=FALSE and closes both diverters (DiverterA=DiverterB=FALSE) while retaining CountA, CountB and TotalCount; Start plus Stop together do not start, and stop the conveyor while running.
+  - id: R003
+    description: 仅在 Conveyor=TRUE 且无故障报警时，通过 R_TRIG 检测 PartSensor 的 FALSE→TRUE 上升沿识别新物料（每个上升沿只响应一次，PartSensor 持续 TRUE 不重复触发）；上升沿当拍按 MetalSensor 分类：MetalSensor=TRUE 置位 DiverterA=TRUE、DiverterB=FALSE，MetalSensor=FALSE 置位 DiverterB=TRUE、DiverterA=FALSE；DiverterA 与 DiverterB 在任意扫描周期绝不同时为 TRUE；对应推杆由 TON(T#40ms) 脉冲保持 40ms（检测当拍及其后 3 个扫描周期为 TRUE）后自动复位为 FALSE。
+    description_en: Only while Conveyor=TRUE and no fault alarm, an R_TRIG detects FALSE-to-TRUE rising edges of PartSensor as new parts (one response per rising edge; a held-high PartSensor does not retrigger). On the edge scan, MetalSensor=TRUE sets DiverterA=TRUE and DiverterB=FALSE while MetalSensor=FALSE sets DiverterB=TRUE and DiverterA=FALSE; DiverterA and DiverterB are never TRUE together in any scan; the active diverter is held by a TON(T#40ms) pulse for 40 ms (TRUE on the detection scan and the next 3 scans) then resets automatically to FALSE.
+  - id: R004
+    description: 每个被识别的物料上升沿使对应的 CountA（金属）或 CountB（非金属）精确加一；PartSensor 长时间持续为 TRUE 也只计一次；TotalCount 在每个扫描周期始终等于 CountA+CountB；Stop、传感器故障、报警锁存与重启恢复均不得清零已累计计数。
+    description_en: Each recognized part rising edge increments the matching CountA (metal) or CountB (non-metal) by exactly one; a long held-high PartSensor still counts once; TotalCount always equals CountA+CountB at every scan; Stop, sensor fault, latched alarm and restart never clear the accumulated counts.
+  - id: R005
+    description: 任意时刻 SensorFault=TRUE 立即停止主传送带 Conveyor=FALSE、关闭两个分拣推杆 DiverterA=DiverterB=FALSE 并锁存 FaultAlarm=TRUE；报警期间忽略 PartSensor 上升沿（CountA/CountB/TotalCount 不变）且禁止启动（Start 无效）；SensorFault 恢复 FALSE 后 FaultAlarm 仍保持 TRUE，直至满足复位条件。
+    description_en: SensorFault=TRUE at any time immediately stops Conveyor=FALSE, closes both diverters (DiverterA=DiverterB=FALSE) and latches FaultAlarm=TRUE; while alarmed PartSensor rising edges are ignored (CountA/CountB/TotalCount unchanged) and starting is inhibited (Start has no effect); after SensorFault returns FALSE FaultAlarm stays TRUE until the reset condition is met.
+  - id: R006
+    description: 仅当 SensorFault=FALSE 且 FaultReset=TRUE 时清除 FaultAlarm=FALSE；复位后传送带保持停止（不自动重启），需重新按 Start 才能恢复 Conveyor=TRUE；恢复运行后分类计数从既有累计值继续累加。
+    description_en: FaultAlarm clears to FALSE only when SensorFault=FALSE and FaultReset=TRUE; after reset the conveyor remains stopped (no automatic restart) and a new Start is required to restore Conveyor=TRUE; after recovery class counts continue accumulating from their existing values.
+  - id: R007
+    description: 在 Conveyor=TRUE 运行中再次按下或持续保持 Start=TRUE 时，传送带保持平稳运行，不复位 CountA/CountB/TotalCount，不误触发推杆或改变当前分拣脉冲，运行状态与计数保持不变。
+    description_en: Pressing or holding Start=TRUE again while Conveyor=TRUE keeps smooth running, does not reset CountA/CountB/TotalCount and does not falsely trigger diverters or disturb the current sorting pulse; running state and counts remain unchanged.

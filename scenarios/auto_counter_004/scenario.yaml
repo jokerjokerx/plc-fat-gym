@@ -1,0 +1,70 @@
+schema_version: "1.0"
+id: auto_counter_004
+name: 传感器脉冲自动计数与满批控制
+name_en: Sensor Pulse Auto-Counter with Batch-Full Control
+description: 工业产线自动计数单元。通过 R_TRIG 检测 SensorPulse 上升沿，每来一个上升沿计数加一；仅当 Enable=TRUE 且未满批时计数；当 TargetCount>0 且 Count>=TargetCount 时置位 BatchFull、停止计数并关闭 Running；Reset 立即清零 Count 并清除 BatchFull，且复位优先于同周期的计数脉冲。
+description_en: Industrial line auto-counter. An R_TRIG detects SensorPulse rising edges and increments Count once per edge; counting occurs only while Enable=TRUE and the batch is not full; BatchFull asserts and counting/Running stop when TargetCount>0 and Count>=TargetCount; Reset immediately clears Count and BatchFull and takes priority over a coincident pulse.
+category: counting
+difficulty: beginner
+environment:
+  simulation_only: true
+  scan_interval_ms: 10
+  duration_ms: 3000
+  max_scans: 300
+  dialect: iec61131-3-ed2
+inputs:
+  Enable:
+    type: BOOL
+    initial: false
+    description: 计数使能（TRUE 允许计数与运行）
+    description_en: Counter enable (TRUE allows counting and running)
+  SensorPulse:
+    type: BOOL
+    initial: false
+    description: 传感器脉冲输入（上升沿计一次）
+    description_en: Sensor pulse input (rising edge counts once)
+  Reset:
+    type: BOOL
+    initial: false
+    description: 复位输入（TRUE 立即清零并清除满批）
+    description_en: Reset input (TRUE clears count and batch-full immediately)
+  TargetCount:
+    type: INT
+    initial: 5
+    description: 目标批量计数值（INT）
+    description_en: Target batch count (INT)
+outputs:
+  Count:
+    type: INT
+    initial: 0
+    description: 当前计数值
+    description_en: Current count value
+  BatchFull:
+    type: BOOL
+    initial: false
+    description: 满批判定标志
+    description_en: Batch-full flag
+  Running:
+    type: BOOL
+    initial: false
+    description: 计数运行指示（Enable=TRUE 且未满批）
+    description_en: Counting running indication (Enable=TRUE and not full)
+requirements:
+  - id: R001
+    description: 初始状态下 Count=0、BatchFull=FALSE；仅当 Enable=TRUE 且未满批时 Running=TRUE，否则 Running=FALSE。
+    description_en: Initially Count=0 and BatchFull=FALSE; Running is TRUE only while Enable=TRUE and the batch is not full, otherwise FALSE.
+  - id: R002
+    description: 仅在 Enable=TRUE、未满批且 SensorPulse 出现 FALSE→TRUE 上升沿时 Count 加一；每次上升沿只计一次。
+    description_en: Count increments by one only on a FALSE-to-TRUE rising edge of SensorPulse while Enable=TRUE and the batch is not full; each rising edge counts exactly once.
+  - id: R003
+    description: SensorPulse 持续为 TRUE 而无新上升沿时 Count 保持不变，不得按扫描周期重复累加。
+    description_en: While SensorPulse stays TRUE with no new rising edge, Count remains unchanged and must not accumulate per scan cycle.
+  - id: R004
+    description: Enable=FALSE 时 SensorPulse 的上升沿不得改变 Count，也不得置位 BatchFull。
+    description_en: With Enable=FALSE, a SensorPulse rising edge must not change Count nor set BatchFull.
+  - id: R005
+    description: 当 TargetCount>0 且 Count>=TargetCount 时置位 BatchFull=TRUE；满批后停止计数（Count 不再增加）并关闭 Running；TargetCount<=0 时 BatchFull 不置位。
+    description_en: When TargetCount>0 and Count>=TargetCount, BatchFull is set TRUE; after full, counting stops (Count no longer increases) and Running turns off; for TargetCount<=0 BatchFull never asserts.
+  - id: R006
+    description: Reset=TRUE 立即将 Count 归零并清除 BatchFull，且复位优先于同一扫描周期的计数脉冲；复位后 Enable=TRUE 时 Running 恢复 TRUE 并可重新计数。
+    description_en: Reset=TRUE immediately zeroes Count and clears BatchFull, and reset takes priority over a coincident counting pulse; after reset, Running returns TRUE with Enable=TRUE and counting restarts.

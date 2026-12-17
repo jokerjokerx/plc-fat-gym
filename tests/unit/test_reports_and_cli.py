@@ -1,0 +1,945 @@
+"""Security, deterministic-report and Typer CLI tests for PLC-FAT-Gym.
+
+All CLI invocations target isolated ``tmp_path`` artifacts roots so the
+repository working tree is never polluted by test runs.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from plc_fat_gym.backends.base import Diagnostic, ScanTraceRow
+from plc_fat_gym.cli import app
+from plc_fat_gym.reports import (
+    CONSOLE_HEADER,
+    DISCLAIMER,
+    SCHEMA_VERSION,
+    export_html_report,
+    export_json_report,
+    export_quality_html_report,
+    export_quality_json_report,
+    format_console_report,
+    trace_sha256,
+)
+from plc_fat_gym.verification import (
+    AcceptanceOutcome,
+    AssertionFailure,
+    DefectCategory,
+    DefectEvaluationItem,
+    ScenarioRunReport,
+    TestCaseResult,
+    TestQualityReport,
+    Verdict,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+SCENARIOS_DIR = ROOT / "scenarios"
+MOTOR_DIR = SCENARIOS_DIR / "motor_start_stop_001"
+CONVEYOR_DIR = SCENARIOS_DIR / "conveyor_sorting_001"
+MOTOR_REFERENCE = MOTOR_DIR / "reference.st"
+MOTOR_SYNTAX_ERROR = MOTOR_DIR / "defective_examples" / "syntax_error_sample.st"
+CONVEYOR_REFERENCE = CONVEYOR_DIR / "reference.st"
+CONVEYOR_DEFECT = CONVEYOR_DIR / "defective_examples" / "missing_sensor_fault_handler.st"
+
+RUNNER = CliRunner()
+
+
+# =============================================================================
+# Synthetic model builders
+# =============================================================================
+
+
+def _failure(
+    case_id: str = "tc01_latch",
+    *,
+    scan: int = 2,
+    variable: str = "Motor",
+    expected: Any = True,
+    actual: Any = False,
+    var_type: str = "BOOL",
+    tolerance: float | None = 1e-4,
+    message: str = "BOOL mismatch: expected True, got False",
+) -> AssertionFailure:
+    return AssertionFailure(
+        test_case_id=case_id,
+        scan=scan,
+        timestamp_ms=scan * 10,
+        variable=variable,
+        expected=expected,
+        actual=actual,
+        var_type=var_type,
+        tolerance=tolerance,
+        message=message,
+    )
+
+
+def _case_result(
+    case_id: str,
+    verdict: Verdict,
+    *,
+    failures: list[AssertionFailure] | None = None,
+    diagnostics: list[Diagnostic] | None = None,
+) -> TestCaseResult:
+    failures = list(failures or [])
+    return TestCaseResult(
+        test_case_id=case_id,
+        name="用例名称",
+        name_en="Case Name",
+        category="normal",
+        requirement_ids=["R001"],
+        verdict=verdict,
+        completed_scans=4,
+        termination_reason="completed",
+        failures=failures,
+        first_failure=failures[0] if failures else None,
+        diagnostics=list(diagnostics or []),
+    )
+
+
+def _make_acceptance_report(
+    *,
+    run_id: str = "run_test_001",
+    outcome: AcceptanceOutcome = AcceptanceOutcome.ACCEPTED,
+    program_id: str = "reference",
+    scenario_id: str = "motor_start_stop_001",
+    scenario_name: str = "电机启停控制",
+    compilation_passed: bool = True,
+    compile_diagnostics: list[Diagnostic] | None = None,
+    results: list[TestCaseResult] | None = None,
+) -> ScenarioRunReport:
+    results = list(results or [])
+    passed = sum(1 for r in results if r.verdict == Verdict.PASS)
+    failed = sum(1 for r in results if r.verdict == Verdict.FAIL)
+    errors = sum(1 for r in results if r.verdict == Verdict.ERROR)
+    unsupported = sum(1 for r in results if r.verdict == Verdict.UNSUPPORTED)
+    inconclusive = sum(1 for r in results if r.verdict == Verdict.INCONCLUSIVE)
+    first_failure = next((r.first_failure for r in results if r.first_failure), None)
+    return ScenarioRunReport(
+        run_id=run_id,
+        created_at="2026-01-01T00:00:00Z",
+        scenario_id=scenario_id,
+        scenario_name=scenario_name,
+        scenario_sha256="a" * 64,
+        program_id=program_id,
+        program_sha256=hashlib.sha256(program_id.encode("utf-8")).hexdigest(),
+        backend_name="ironplc",
+        backend_version="0.241.0",
+        scan_interval_ms=10,
+        seed=42,
+        compilation_passed=compilation_passed,
+        compile_diagnostics=list(compile_diagnostics or []),
+        total_cases=len(results),
+        passed_cases=passed,
+        failed_cases=failed,
+        error_cases=errors,
+        unsupported_cases=unsupported,
+        inconclusive_cases=inconclusive,
+        outcome=outcome,
+        termination_reason="completed" if compilation_passed else "compile_failed",
+        first_failure=first_failure,
+        test_results=results,
+        artifact_dir="C:/artifacts/run_test_001",
+        trace_path="C:/artifacts/run_test_001/trace.jsonl",
+        result_json_path="C:/artifacts/run_test_001/result.json",
+    )
+
+
+def _trace_row(scan: int, outputs: dict[str, Any], inputs: dict[str, Any] | None = None) -> ScanTraceRow:
+    return ScanTraceRow(
+        scan=scan,
+        timestamp_ms=scan * 10,
+        inputs=dict(inputs or {"Start": False, "Stop": False}),
+        outputs=dict(outputs),
+        internals={},
+    )
+
+
+def _make_quality_report(
+    *,
+    scenario_id: str = "motor_start_stop_001",
+    valid: int = 3,
+    detected: int = 2,
+    missed: int = 1,
+    compile_error: int = 1,
+    equivalent: int = 1,
+    inconclusive: int = 0,
+    items: list[DefectEvaluationItem] | None = None,
+) -> TestQualityReport:
+    rate = None if valid == 0 else detected / valid
+    pct = None if rate is None else round(rate * 100.0, 2)
+    if items is None:
+        items = [
+            DefectEvaluationItem(
+                sample_id="missing_latch",
+                file="missing_latch.st",
+                name="缺少自锁保持回路",
+                source_sha256="1" * 64,
+                declared_category=DefectCategory.VALID_NON_EQUIVALENT,
+                observed_category=DefectCategory.VALID_NON_EQUIVALENT,
+                detected=True,
+                outcome=AcceptanceOutcome.REJECTED,
+                failing_test_cases=["tc02_start_latch_hold"],
+                first_failure=_failure(
+                    "tc02_start_latch_hold",
+                    scan=3,
+                    variable="Motor",
+                    message="BOOL mismatch: expected True, got False",
+                ),
+                diagnostics=[],
+            )
+        ]
+    return TestQualityReport(
+        scenario_id=scenario_id,
+        backend_name="ironplc",
+        backend_version="0.241.0",
+        reference_passed=True,
+        reference_outcome=AcceptanceOutcome.ACCEPTED,
+        total_samples=valid + compile_error + equivalent + inconclusive,
+        valid_non_equivalent_count=valid,
+        detected_count=detected,
+        missed_count=missed,
+        compile_error_count=compile_error,
+        equivalent_mutant_count=equivalent,
+        inconclusive_count=inconclusive,
+        detection_rate=rate,
+        detection_rate_pct=pct,
+        missed_sample_ids=[],
+        items=items,
+    )
+
+
+def _cli(artifacts_dir: Path, *args: str, scenarios_dir: Path | None = None) -> list[str]:
+    return [
+        "--artifacts-dir",
+        str(artifacts_dir),
+        "--scenarios-dir",
+        str(scenarios_dir or SCENARIOS_DIR),
+        *args,
+    ]
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.split())
+
+
+# =============================================================================
+# Report exporters: deterministic JSON and console rendering
+# =============================================================================
+
+
+def test_export_json_report_is_deterministic_and_includes_trace_summary(tmp_path: Path) -> None:
+    report = _make_acceptance_report(
+        results=[_case_result("tc01_initial_state", Verdict.PASS)]
+    )
+    rows = [_trace_row(0, {"Motor": False}), _trace_row(1, {"Motor": True})]
+    first = tmp_path / "reports" / "report_a.json"
+    second = tmp_path / "reports" / "report_b.json"
+
+    written_a = export_json_report(report, first, traces={"tc01_initial_state": rows})
+    written_b = export_json_report(report, second, traces={"tc01_initial_state": rows})
+
+    assert written_a == first and written_b == second
+    assert first.is_file() and second.is_file()
+    assert first.read_bytes() == second.read_bytes()
+    assert first.read_text(encoding="utf-8").endswith("\n")
+
+    payload = json.loads(first.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == SCHEMA_VERSION
+    assert payload["kind"] == "acceptance_run"
+    assert payload["generated_by"] == "plc-fat-gym"
+    assert payload["disclaimer"] == DISCLAIMER
+    assert payload["run_id"] == report.run_id
+    assert payload["outcome"] == "ACCEPTED"
+    assert payload["report"]["run_id"] == report.run_id
+    assert payload["report"]["outcome"] == "ACCEPTED"
+
+    summary = payload["trace_summary"]
+    assert len(summary) == 1
+    entry = summary[0]
+    assert entry["test_case_id"] == "tc01_initial_state"
+    assert entry["row_count"] == 2
+    assert entry["first_scan"] == 0 and entry["last_scan"] == 1
+    assert entry["first_timestamp_ms"] == 0 and entry["last_timestamp_ms"] == 10
+    assert entry["trace_sha256"] == trace_sha256(rows, "tc01_initial_state")
+
+    no_traces_path = tmp_path / "report_no_traces.json"
+    export_json_report(report, no_traces_path)
+    assert "trace_summary" not in json.loads(no_traces_path.read_text(encoding="utf-8"))
+
+
+def test_format_console_report_contains_verdict_and_sanitizes_control_chars() -> None:
+    accepted = _make_acceptance_report(
+        results=[_case_result("tc01_initial_state", Verdict.PASS)]
+    )
+    text = format_console_report(accepted)
+    assert text.startswith(CONSOLE_HEADER)
+    assert "[PASS] tc01_initial_state" in text
+    assert "Passed:        1/1" in text
+    assert "Result:        ACCEPTED" in text
+    assert "First failure: none" in text
+
+    bad_failure = _failure(
+        "tc02_start",
+        scan=3,
+        message="bad\x00value\x1b[31m",
+    )
+    rejected = _make_acceptance_report(
+        outcome=AcceptanceOutcome.REJECTED,
+        results=[_case_result("tc02_start", Verdict.FAIL, failures=[bad_failure])],
+    )
+    rejected_text = format_console_report(rejected)
+    assert "[FAIL] tc02_start" in rejected_text
+    assert "Result:        REJECTED" in rejected_text
+    assert "First failure: scan 3 / Motor" in rejected_text
+    assert "\x00" not in rejected_text
+    assert "\x1b" not in rejected_text
+    assert "bad?value?" in rejected_text
+
+
+# =============================================================================
+# Report exporters: HTML escaping / XSS safety
+# =============================================================================
+
+
+def test_export_html_report_is_self_contained_and_renders_trace_failures(tmp_path: Path) -> None:
+    failure = _failure("tc01_latch", scan=1)
+    report = _make_acceptance_report(
+        outcome=AcceptanceOutcome.REJECTED,
+        results=[_case_result("tc01_latch", Verdict.FAIL, failures=[failure])],
+    )
+    rows = [_trace_row(0, {"Motor": False}), _trace_row(1, {"Motor": False})]
+    output = tmp_path / "report.html"
+    written = export_html_report(report, output, traces={"tc01_latch": rows})
+
+    assert written == output
+    html = output.read_text(encoding="utf-8")
+    lowered = html.lower()
+    assert "<!doctype html>" in lowered
+    assert 'class="hero tone-bad"' in html
+    assert "REJECTED" in html
+    assert "tc01_latch" in html
+    assert 'class="row-fail"' in html
+    assert "BOOL mismatch: expected True, got False" in html
+    assert "iso 13849" in lowered or "iec 61508" in lowered
+    # Offline single-file report: no scripts, no external stylesheets or resources.
+    assert "<script" not in lowered
+    assert "<link" not in lowered
+    assert "http://" not in lowered
+    assert "https://" not in lowered
+    assert "src=" not in lowered
+
+
+def test_export_html_report_escapes_xss_in_program_id_and_diagnostics(tmp_path: Path) -> None:
+    script_payload = '<script>alert("xss")</script>'
+    img_payload = "<img src=x onerror=alert(1)>"
+    report = _make_acceptance_report(
+        outcome=AcceptanceOutcome.REJECTED,
+        program_id=script_payload,
+        scenario_name='<script>alert("scenario")</script>',
+        compilation_passed=False,
+        compile_diagnostics=[
+            Diagnostic(severity="error", code='<script>alert("code")</script>', message=img_payload, line=3, column=7)
+        ],
+    )
+    output = tmp_path / "xss_acceptance.html"
+    export_html_report(report, output)
+    html = output.read_text(encoding="utf-8")
+    lowered = html.lower()
+
+    assert "<script" not in lowered
+    assert "<img" not in lowered
+    assert "onerror=alert(1)>" not in lowered
+    assert "&lt;script&gt;alert(&#34;xss&#34;)&lt;/script&gt;" in html
+    assert "&lt;img src=x onerror=alert(1)&gt;" in html
+    assert "&#34;scenario&#34;" in html
+    assert "&#34;code&#34;" in html
+    assert "Compilation" in html
+    assert "FAIL" in html
+
+
+def test_export_html_report_escapes_xss_in_failures_and_trace_values(tmp_path: Path) -> None:
+    failure = _failure(
+        "tc01_xss",
+        scan=1,
+        variable="Motor",
+        expected='<img src=x onerror=alert(1)>',
+        actual="<script>alert('act')</script>",
+        var_type="STRING",
+        message='<script>alert("ff")</script>',
+    )
+    report = _make_acceptance_report(
+        outcome=AcceptanceOutcome.REJECTED,
+        program_id="candidate_xss",
+        results=[_case_result("tc01_xss", Verdict.FAIL, failures=[failure])],
+    )
+    rows = [_trace_row(0, {"Motor": "<script>alert('trace')</script>"})]
+    output = tmp_path / "xss_failures.html"
+    export_html_report(report, output, traces={"tc01_xss": rows})
+    html = output.read_text(encoding="utf-8")
+    lowered = html.lower()
+
+    assert "<script" not in lowered
+    assert "<img" not in lowered
+    assert "&lt;script&gt;alert(" in html
+    assert "&lt;/script&gt;" in html
+    assert "&lt;img src=x onerror=alert(1)&gt;" in html
+    assert "&#34;ff&#34;" in html
+    assert "&#39;act&#39;" in html
+
+
+# =============================================================================
+# Report exporters: test-quality JSON / HTML
+# =============================================================================
+
+
+def test_export_quality_json_report_policy_and_determinism(tmp_path: Path) -> None:
+    report = _make_quality_report(valid=3, detected=2, missed=1, compile_error=1, equivalent=1, inconclusive=1)
+    first = tmp_path / "quality_a.json"
+    second = tmp_path / "quality_b.json"
+    export_quality_json_report(report, first)
+    export_quality_json_report(report, second)
+
+    assert first.read_bytes() == second.read_bytes()
+    payload = json.loads(first.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == SCHEMA_VERSION
+    assert payload["kind"] == "test_quality"
+    assert payload["generated_by"] == "plc-fat-gym"
+    assert payload["disclaimer"] == DISCLAIMER
+
+    policy = payload["denominator_policy"]
+    assert policy["metric"] == "detection_rate"
+    assert policy["formula"] == "DR = detected_count / valid_non_equivalent_count"
+    assert policy["numerator_field"] == "detected_count"
+    assert policy["denominator_field"] == "valid_non_equivalent_count"
+    assert policy["excluded_from_denominator"] == [
+        "compile_error",
+        "equivalent_mutant",
+        "inconclusive",
+    ]
+    assert payload["excluded_counts"] == {
+        "compile_error": 1,
+        "equivalent_mutant": 1,
+        "inconclusive": 1,
+    }
+    assert payload["detection_rate"] == pytest.approx(2 / 3)
+    assert payload["detection_rate_pct"] == pytest.approx(66.67)
+    assert payload["valid_non_equivalent_count"] == 3
+    assert payload["detected_count"] == 2
+    assert payload["missed_count"] == 1
+    assert payload["report"]["scenario_id"] == "motor_start_stop_001"
+    assert payload["report"]["detection_rate"] == pytest.approx(2 / 3)
+
+
+def test_export_quality_html_report_renders_policy_and_items(tmp_path: Path) -> None:
+    compile_item = DefectEvaluationItem(
+        sample_id="syntax_error_sample",
+        file="syntax_error_sample.st",
+        name="语句缺少分号导致编译错误",
+        source_sha256="2" * 64,
+        declared_category=DefectCategory.COMPILE_ERROR,
+        observed_category=DefectCategory.COMPILE_ERROR,
+        detected=False,
+        outcome=AcceptanceOutcome.REJECTED,
+        failing_test_cases=[],
+        first_failure=None,
+        diagnostics=[Diagnostic(severity="error", code="P0002", message="syntax error near ';'", line=5, column=3)],
+    )
+    report = _make_quality_report(
+        items=list(_make_quality_report().items) + [compile_item],
+    )
+    output = tmp_path / "quality.html"
+    export_quality_html_report(report, output)
+    html = output.read_text(encoding="utf-8")
+    lowered = html.lower()
+
+    assert "66.67%" in html
+    assert "DR = detected_count / valid_non_equivalent_count = 2 / 3" in html
+    assert "compile_error" in lowered
+    assert "equivalent_mutant" in lowered
+    assert "inconclusive" in lowered
+    assert "excluded from denominator" in lowered
+    assert "missing_latch" in html
+    assert "syntax_error_sample" in html
+    assert "syntax error near" in html
+    assert ">YES<" in html and ">NO<" in html
+    assert "<script" not in lowered
+    assert "http://" not in lowered and "https://" not in lowered
+
+
+def test_export_quality_html_report_escapes_xss_and_handles_none_rate(tmp_path: Path) -> None:
+    xss_item = DefectEvaluationItem(
+        sample_id="evil_sample",
+        file="evil.st",
+        name='<img src=x onerror=alert(1)>',
+        source_sha256="3" * 64,
+        declared_category=DefectCategory.VALID_NON_EQUIVALENT,
+        observed_category=DefectCategory.VALID_NON_EQUIVALENT,
+        detected=False,
+        outcome=AcceptanceOutcome.ACCEPTED,
+        failing_test_cases=[],
+        first_failure=_failure("tc01_xss", message='<script>alert("q")</script>'),
+        diagnostics=[],
+    )
+    report = _make_quality_report(
+        scenario_id='<script>alert("quality")</script>',
+        valid=0,
+        detected=0,
+        missed=0,
+        compile_error=1,
+        equivalent=1,
+        inconclusive=1,
+        items=[xss_item],
+    )
+    output = tmp_path / "quality_xss.html"
+    export_quality_html_report(report, output)
+    html = output.read_text(encoding="utf-8")
+    lowered = html.lower()
+
+    assert "<script" not in lowered
+    assert "<img" not in lowered
+    assert "&lt;script&gt;alert(&#34;quality&#34;)&lt;/script&gt;" in html
+    assert "&lt;img src=x onerror=alert(1)&gt;" in html
+    assert "&lt;script&gt;alert(&#34;q&#34;)&lt;/script&gt;" in html
+    assert "N/A" in html
+    assert "0 / 0" in html
+    assert "tone-neutral" in html
+
+
+# =============================================================================
+# Typer CLI tests (all artifacts isolated under tmp_path)
+# =============================================================================
+
+
+def test_cli_help_declares_virtual_only_and_forbids_hardware_flags() -> None:
+    result = RUNNER.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    text = _norm(result.output).lower()
+
+    assert "simulation-only virtual plc environment" in text
+    assert "no physical hardware access" in text
+    assert "virtual-only factory acceptance test" in text
+    assert "iec 61508 / iso 13849" in text
+    for forbidden_flag in ("--host", "--ip", "--port", "--url", "--endpoint"):
+        assert forbidden_flag in text
+    for command in ("scenarios", "backends", "validate", "compile", "run", "quality", "compare", "report"):
+        assert command in text
+
+
+def test_cli_backends_text_and_json(tmp_path: Path) -> None:
+    text_result = RUNNER.invoke(app, _cli(tmp_path / "artifacts", "backends"))
+    assert text_result.exit_code == 0
+    text = _norm(text_result.output)
+    assert "Virtual PLC Backends" in text
+    assert "ironplc" in text
+    assert "0.241.0" in text
+    assert "probed capability matrix" in text
+    assert "ironplc notes:" in text
+    assert "--json" in text
+
+    json_result = RUNNER.invoke(app, _cli(tmp_path / "artifacts", "backends", "--json"))
+    assert json_result.exit_code == 0
+    payload = json.loads(json_result.stdout)
+    assert isinstance(payload, list) and len(payload) >= 1
+    iron = next(item for item in payload if item["backend_name"] == "ironplc")
+    assert iron["available"] is True
+    assert re.fullmatch(r"\d+\.\d+\.\d+", iron["backend_version"])
+    assert iron["backend_version"] == "0.241.0"
+    assert iron["supports_interactive_step_ipc"] is False
+    assert any("interactive_step_ipc" in item for item in iron["unsupported_features"])
+    assert "binary_paths" in iron
+
+
+def test_cli_scenarios_text_and_json(tmp_path: Path) -> None:
+    text_result = RUNNER.invoke(app, _cli(tmp_path / "artifacts", "scenarios"))
+    assert text_result.exit_code == 0
+    text = _norm(text_result.output)
+    assert "PLC-FAT-Gym Scenarios" in text
+    expected_ids = {
+        "auto_counter_004",
+        "conveyor_sorting_001",
+        "motor_start_stop_001",
+        "multi_conveyor_005",
+        "traffic_light_003",
+    }
+    for scenario_id in expected_ids:
+        assert scenario_id in text
+
+    json_result = RUNNER.invoke(app, _cli(tmp_path / "artifacts", "scenarios", "--json"))
+    assert json_result.exit_code == 0
+    payload = json.loads(json_result.stdout)
+    assert {item["id"] for item in payload} == expected_ids
+    assert sum(item["test_case_count"] for item in payload) == 40
+    assert sum(item["defect_sample_count"] for item in payload) == 26
+    for item in payload:
+        assert re.fullmatch(r"[0-9a-f]{64}", item["scenario_sha256"])
+        assert item["scan_interval_ms"] >= 1
+
+
+def test_cli_show_scenario_text_and_json(tmp_path: Path) -> None:
+    text_result = RUNNER.invoke(app, _cli(tmp_path / "artifacts", "show", "motor_start_stop_001"))
+    assert text_result.exit_code == 0
+    text = _norm(text_result.output)
+    assert "Scenario: motor_start_stop_001" in text
+    assert "Requirements" in text
+    assert "I/O Schema" in text
+    assert "Test Cases" in text
+    assert "Reviewed Defect Samples" in text
+    assert "tc01_initial_state" in text
+    assert "R001" in text
+
+    json_result = RUNNER.invoke(
+        app, _cli(tmp_path / "artifacts", "show", "motor_start_stop_001", "--json")
+    )
+    assert json_result.exit_code == 0
+    payload = json.loads(json_result.stdout)
+    assert payload["id"] == "motor_start_stop_001"
+    assert payload["environment"]["simulation_only"] is True
+    assert len(payload["test_cases"]) == 8
+    assert len(payload["defect_samples"]) == 5
+    assert payload["has_reference_program"] is True
+    assert "Motor" in payload["outputs"]
+    assert "Start" in payload["inputs"]
+    assert re.fullmatch(r"[0-9a-f]{64}", payload["scenario_sha256"])
+
+
+def test_cli_validate_valid_and_invalid_structured_text(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    valid = RUNNER.invoke(
+        app,
+        _cli(
+            artifacts,
+            "validate",
+            str(MOTOR_REFERENCE),
+            "--scenario",
+            "motor_start_stop_001",
+            "--json",
+        ),
+    )
+    assert valid.exit_code == 0
+    valid_payload = json.loads(valid.stdout)
+    assert valid_payload["ok"] is True
+    assert valid_payload["diagnostics"] == []
+    assert valid_payload["backend_name"] == "ironplc"
+    assert valid_payload["scenario_id"] == "motor_start_stop_001"
+    expected_sha = hashlib.sha256(MOTOR_REFERENCE.read_bytes()).hexdigest()
+    assert valid_payload["program_sha256"] == expected_sha
+
+    invalid = RUNNER.invoke(
+        app, _cli(artifacts, "validate", str(MOTOR_SYNTAX_ERROR), "--json")
+    )
+    assert invalid.exit_code == 1
+    invalid_payload = json.loads(invalid.stdout)
+    assert invalid_payload["ok"] is False
+    assert invalid_payload["diagnostics"]
+    assert any(diag["severity"] == "error" for diag in invalid_payload["diagnostics"])
+
+
+def test_cli_compile_valid_and_invalid_programs(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    valid = RUNNER.invoke(
+        app,
+        _cli(
+            artifacts,
+            "compile",
+            str(MOTOR_REFERENCE),
+            "--scenario",
+            "motor_start_stop_001",
+            "--program-id",
+            "cli_ref",
+            "--json",
+        ),
+    )
+    assert valid.exit_code == 0
+    valid_payload = json.loads(valid.stdout)
+    assert valid_payload["ok"] is True
+    assert valid_payload["program_id"] == "cli_ref"
+    assert valid_payload["diagnostics"] == []
+    assert valid_payload["backend_name"] == "ironplc"
+    assert valid_payload["backend_version"] == "0.241.0"
+    assert valid_payload["program_sha256"] == hashlib.sha256(MOTOR_REFERENCE.read_bytes()).hexdigest()
+    assert "composed_source" not in valid_payload["metadata"]
+    assert "Compilation success does not prove functional correctness" in valid_payload["note"]
+
+    invalid = RUNNER.invoke(
+        app,
+        _cli(artifacts, "compile", str(MOTOR_SYNTAX_ERROR), "--program-id", "cli_bad", "--json"),
+    )
+    assert invalid.exit_code == 1
+    invalid_payload = json.loads(invalid.stdout)
+    assert invalid_payload["ok"] is False
+    assert invalid_payload["diagnostics"]
+    assert invalid_payload["diagnostics"][0]["severity"] == "error"
+
+
+def test_cli_run_reference_program_accepted_with_html_and_json(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    result = RUNNER.invoke(
+        app,
+        _cli(
+            artifacts,
+            "run",
+            "conveyor_sorting_001",
+            str(CONVEYOR_REFERENCE),
+            "--program-id",
+            "cli_reference",
+            "--html",
+            "--json",
+        ),
+    )
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["outcome"] == "ACCEPTED"
+    assert payload["compilation_passed"] is True
+    assert payload["passed_cases"] == 7
+    assert payload["total_cases"] == 7
+    assert payload["failed_cases"] == 0
+    assert payload["program_id"] == "cli_reference"
+    assert payload["backend_name"] == "ironplc"
+    assert payload["backend_version"] == "0.241.0"
+    assert payload["artifact_dir"].startswith(str(artifacts))
+
+    evidence = payload["evidence"]
+    html_path = Path(evidence["report_html_path"])
+    json_path = Path(evidence["report_json_path"])
+    assert html_path.is_file() and json_path.is_file()
+    assert html_path.is_relative_to(artifacts)
+    assert json_path.is_relative_to(artifacts)
+    assert Path(evidence["result_json_path"]).is_file()
+    assert Path(evidence["trace_path"]).is_file()
+
+    html = html_path.read_text(encoding="utf-8")
+    assert "ACCEPTED" in html
+    assert "cli_reference" in html
+    assert "<script" not in html.lower()
+    json_report = json.loads(json_path.read_text(encoding="utf-8"))
+    assert json_report["kind"] == "acceptance_run"
+    assert json_report["outcome"] == "ACCEPTED"
+    assert len(json_report["trace_summary"]) == 7
+    reloaded = json.loads(Path(evidence["result_json_path"]).read_text(encoding="utf-8"))
+    assert reloaded["run_id"] == payload["run_id"]
+
+
+def test_cli_run_defective_program_exits_1_rejected(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    result = RUNNER.invoke(
+        app,
+        _cli(
+            artifacts,
+            "run",
+            "conveyor_sorting_001",
+            str(CONVEYOR_DEFECT),
+            "--program-id",
+            "cli_defect",
+            "--html",
+            "--json",
+        ),
+    )
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)
+    assert payload["outcome"] == "REJECTED"
+    assert payload["compilation_passed"] is True
+    assert payload["passed_cases"] == 6
+    assert payload["total_cases"] == 7
+    assert payload["failed_cases"] == 1
+    assert payload["first_failure"]["test_case_id"] == "tc05_sensor_fault_alarm"
+    assert payload["first_failure"]["variable"] == "Conveyor"
+    assert payload["first_failure"]["scan"] == 5
+
+    html_path = Path(payload["evidence"]["report_html_path"])
+    assert html_path.is_file()
+    html = html_path.read_text(encoding="utf-8")
+    assert "REJECTED" in html
+    assert "tc05_sensor_fault_alarm" in html
+    assert "6/7" in html
+
+
+def test_cli_run_text_mode_prints_console_report(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    result = RUNNER.invoke(
+        app,
+        _cli(artifacts, "run", "motor_start_stop_001", str(MOTOR_REFERENCE)),
+    )
+    assert result.exit_code == 0
+    text = result.output
+    assert CONSOLE_HEADER in text
+    assert "Result:        ACCEPTED" in text
+    assert "Passed:        8/8" in text
+    assert "Evidence JSON:" in text
+    assert list(artifacts.glob("motor_start_stop_001_*/result.json"))
+
+
+def test_cli_quality_motor_with_html(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    result = RUNNER.invoke(
+        app,
+        _cli(artifacts, "quality", "motor_start_stop_001", "--html"),
+    )
+    assert result.exit_code == 0
+    text = _norm(result.output)
+    assert "PLC-FAT-Gym — Test Quality Report" in text
+    assert "Reference: PASSED" in text
+    assert "Detection rate: 100.00% (3/3 valid non-equivalent defects, missed=0)" in text
+    assert "compile_error 1" in text
+    assert "equivalent_mutant 1" in text
+
+    quality_dir = artifacts / "quality" / "motor_start_stop_001"
+    html_path = quality_dir / "quality_report.html"
+    json_path = quality_dir / "quality_report.json"
+    assert html_path.is_file() and json_path.is_file()
+    assert "HTML report:" in result.output
+    assert str(html_path) in result.output
+
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    assert payload["scenario_id"] == "motor_start_stop_001"
+    assert payload["reference_passed"] is True
+    assert payload["valid_non_equivalent_count"] == 3
+    assert payload["detected_count"] == 3
+    assert payload["missed_count"] == 0
+    assert payload["compile_error_count"] == 1
+    assert payload["equivalent_mutant_count"] == 1
+    assert payload["detection_rate"] == 1.0
+    assert payload["detection_rate_pct"] == 100.0
+
+    html = html_path.read_text(encoding="utf-8")
+    assert "100.00%" in html
+    assert "DR = detected_count / valid_non_equivalent_count = 3 / 3" in html
+    assert "<script" not in html.lower()
+    by_id = {item["sample_id"]: item for item in payload["items"]}
+    assert by_id["syntax_error_sample"]["observed_category"] == "compile_error"
+    assert by_id["equivalent_refactor"]["observed_category"] == "equivalent_mutant"
+    assert by_id["syntax_error_sample"]["detected"] is False
+
+
+def test_cli_compare_reports_fixes_between_runs(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+
+    defect_run = RUNNER.invoke(
+        app,
+        _cli(
+            artifacts,
+            "run",
+            "conveyor_sorting_001",
+            str(CONVEYOR_DEFECT),
+            "--program-id",
+            "defect_a",
+            "--json",
+        ),
+    )
+    assert defect_run.exit_code == 1
+    run_id_a = json.loads(defect_run.stdout)["run_id"]
+
+    reference_run = RUNNER.invoke(
+        app,
+        _cli(
+            artifacts,
+            "run",
+            "conveyor_sorting_001",
+            str(CONVEYOR_REFERENCE),
+            "--program-id",
+            "reference_b",
+            "--json",
+        ),
+    )
+    assert reference_run.exit_code == 0
+    run_id_b = json.loads(reference_run.stdout)["run_id"]
+    assert run_id_a != run_id_b
+
+    compare_json = RUNNER.invoke(
+        app, _cli(artifacts, "compare", run_id_a, run_id_b, "--json")
+    )
+    assert compare_json.exit_code == 0
+    payload = json.loads(compare_json.stdout)
+    assert payload["run_id_a"] == run_id_a
+    assert payload["run_id_b"] == run_id_b
+    assert payload["outcome_a"] == "REJECTED"
+    assert payload["outcome_b"] == "ACCEPTED"
+    assert payload["passed_delta"] == 1
+    assert payload["regressions"] == []
+    assert payload["fixes"] == ["tc05_sensor_fault_alarm"]
+    comparisons = {item["test_case_id"]: item for item in payload["case_comparisons"]}
+    assert comparisons["tc05_sensor_fault_alarm"]["status"] == "fixed"
+    assert comparisons["tc05_sensor_fault_alarm"]["verdict_a"] == "FAIL"
+    assert comparisons["tc05_sensor_fault_alarm"]["verdict_b"] == "PASS"
+    assert comparisons["tc05_sensor_fault_alarm"]["trace_diff"]["identical"] is False
+    assert comparisons["tc01_normal_start"]["status"] == "unchanged_pass"
+
+    compare_text = RUNNER.invoke(app, _cli(artifacts, "compare", run_id_a, run_id_b))
+    assert compare_text.exit_code == 0
+    text = _norm(compare_text.output)
+    assert "Regressions: none" in text
+    assert "Fixes: tc05_sensor_fault_alarm" in text
+    assert "Passed delta: +1" in text
+
+
+def test_cli_report_exports_html_and_json_for_persisted_run(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    run_result = RUNNER.invoke(
+        app,
+        _cli(
+            artifacts,
+            "run",
+            "motor_start_stop_001",
+            str(MOTOR_REFERENCE),
+            "--program-id",
+            "report_target",
+            "--json",
+        ),
+    )
+    assert run_result.exit_code == 0
+    run_id = json.loads(run_result.stdout)["run_id"]
+
+    report_result = RUNNER.invoke(
+        app, _cli(artifacts, "report", run_id, "--format", "both")
+    )
+    assert report_result.exit_code == 0
+    text = report_result.output
+    match_html = re.search(r"HTML report:\s*(\S.*)", text)
+    match_json = re.search(r"JSON report:\s*(\S.*)", text)
+    assert match_html is not None and match_json is not None
+    html_path = Path(match_html.group(1).strip())
+    json_path = Path(match_json.group(1).strip())
+    assert html_path.is_file() and json_path.is_file()
+    assert html_path.is_relative_to(artifacts)
+    assert json_path.is_relative_to(artifacts)
+
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    assert payload["kind"] == "acceptance_run"
+    assert payload["run_id"] == run_id
+    assert payload["outcome"] == "ACCEPTED"
+    assert len(payload["trace_summary"]) == 8
+    html = html_path.read_text(encoding="utf-8")
+    assert "ACCEPTED" in html
+    assert "<script" not in html.lower()
+
+    invalid_format = RUNNER.invoke(
+        app, _cli(artifacts, "report", run_id, "--format", "xml")
+    )
+    assert invalid_format.exit_code == 2
+    assert "must be one of: html, json, both" in invalid_format.output
+
+
+def test_cli_error_paths_missing_and_unsafe_scenario_ids(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    missing = RUNNER.invoke(app, _cli(artifacts, "show", "no_such_scenario"))
+    assert missing.exit_code == 2
+    assert "Error:" in missing.output
+    assert "not found" in missing.output
+
+    traversal = RUNNER.invoke(app, _cli(artifacts, "show", "../secret"))
+    assert traversal.exit_code == 2
+    assert "Error:" in traversal.output
+    assert "invalid scenario_id" in traversal.output
+
+    missing_file = RUNNER.invoke(
+        app, _cli(artifacts, "validate", str(tmp_path / "does_not_exist.st"))
+    )
+    assert missing_file.exit_code == 2
+    assert "Error:" in missing_file.output
+    assert "not found" in missing_file.output

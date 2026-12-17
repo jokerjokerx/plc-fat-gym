@@ -1,0 +1,52 @@
+schema_version: "1.0"
+defects:
+  - id: wrong_start_order
+    file: wrong_start_order.st
+    name: 启动顺序反接为正向启动 Belt1→Belt2→Belt3
+    name_en: Wrong forward start order Belt1 to Belt2 to Belt3
+    description: 启动序列错误地从上游 Belt1 开始，经 40ms 后再启动 Belt2、再经 40ms 才启动下游 Belt3，与逆序防堆料规范相反；下游尚未运行上游即来料，违反 R002/R003，在逆序启动首拍即被检出。
+    description_en: The start sequence wrongly starts the upstream Belt1 first, then Belt2 40 ms later, then the downstream Belt3 40 ms later; this is the reverse of the anti-pile-up rule and violates R002/R003, detected at the first start-up scan.
+    category: valid_non_equivalent
+    defect_type: start_order
+    target_requirement_ids: [R002, R003]
+    reviewed_by: human_curated
+  - id: no_start_delay
+    file: no_start_delay.st
+    name: 三条皮带同时启动缺少逐级延时互锁
+    name_en: All three belts start simultaneously without staged delay interlock
+    description: 待机时按下 Start 直接由 State 0 跳入全线运行 State 3，Belt1/Belt2/Belt3 同时置 TRUE 且 Running 立即为 TRUE，缺少两级 TON(T#40ms) 逐级启动延时，违反 R003。
+    description_en: Start from idle jumps directly from State 0 to running State 3; Belt1/Belt2/Belt3 all assert together and Running asserts immediately, omitting both TON(T#40ms) staged start delays and violating R003.
+    category: valid_non_equivalent
+    defect_type: missing_start_delay
+    target_requirement_ids: [R002, R003]
+    reviewed_by: human_curated
+  - id: wrong_stop_order
+    file: wrong_stop_order.st
+    name: 停机时三条皮带同时全停未顺序排空
+    name_en: All belts stop simultaneously without sequential drain
+    description: 运行中收到 Stop 后状态机直接回到待机态，Belt1/Belt2/Belt3 同一扫描周期全部变为 FALSE，缺少先停 Belt1、延时 30ms 停 Belt2、再延时 30ms 停 Belt3 的顺序排空过程，违反 R004。
+    description_en: Stop while running returns directly to idle, deasserting Belt1/Belt2/Belt3 together in one scan instead of stopping Belt1, then Belt2 after 30 ms, then Belt3 after another 30 ms; violates R004.
+    category: valid_non_equivalent
+    defect_type: stop_order
+    target_requirement_ids: [R004]
+    reviewed_by: human_curated
+  - id: jam_no_latch
+    file: jam_no_latch.st
+    name: 堵塞报警未锁存且无需 Reset 自动清警
+    name_en: Jam alarm not latched and auto-clears without Reset
+    description: 堵塞状态 State 6 在 JamSensor 恢复 FALSE 后立即自动回到待机态，无需 JamSensor=FALSE 且 Reset=TRUE 的复位条件，Alarm 自动清零，违反 R005/R006 的报警锁存要求。
+    description_en: Fault State 6 automatically returns to idle as soon as JamSensor returns FALSE, clearing Alarm without the JamSensor=FALSE plus Reset=TRUE condition; violates the R005/R006 latched alarm requirement.
+    category: valid_non_equivalent
+    defect_type: alarm_latch
+    target_requirement_ids: [R005, R006]
+    reviewed_by: human_curated
+  - id: jam_leaves_belt3_on
+    file: jam_leaves_belt3_on.st
+    name: 堵塞时未紧急停止下游 Belt3
+    name_en: Jam fails to emergency-stop downstream Belt3
+    description: 报警锁存态 State 6 下 Belt3 输出仍保持 TRUE（仅 Belt1/Belt2 停止），未满足堵塞时三条皮带立即全停的急停联锁，违反 R005。
+    description_en: In latched alarm State 6 the Belt3 output remains TRUE (only Belt1/Belt2 stop), violating the R005 requirement that all three belts trip immediately on jam.
+    category: valid_non_equivalent
+    defect_type: emergency_stop_output
+    target_requirement_ids: [R005]
+    reviewed_by: human_curated

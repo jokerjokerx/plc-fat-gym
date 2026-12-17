@@ -1,0 +1,52 @@
+schema_version: "1.0"
+defects:
+  - id: missing_latch
+    file: missing_latch.st
+    name: 缺少自锁保持回路
+    name_en: Missing self-latching circuit
+    description: 启动逻辑未构成自锁，Motor 仅跟随 Start 电平；松开 Start 后电机立即停止，违反 R002 的点动启动自锁保持要求。
+    description_en: Start logic has no self-latch; Motor follows the Start level and stops as soon as Start is released, violating R002.
+    category: valid_non_equivalent
+    defect_type: missing_latch
+    target_requirement_ids: [R002]
+    reviewed_by: human_curated
+  - id: start_overrides_stop
+    file: start_overrides_stop.st
+    name: 启动优先于停止
+    name_en: Start overrides Stop
+    description: 启动条件未屏蔽 Stop，Stop 之后执行的 Start 分支会重新置位自锁；启停同按时电机仍运行，违反 R003 的停止优先安全要求。
+    description_en: Start condition does not mask Stop; the later Start branch re-sets the latch after Stop. With Start and Stop pressed together the motor still runs, violating R003 stop priority.
+    category: valid_non_equivalent
+    defect_type: stop_priority
+    target_requirement_ids: [R003]
+    reviewed_by: human_curated
+  - id: missing_estop_latch
+    file: missing_estop_latch.st
+    name: 急停故障未锁存
+    name_en: E-Stop fault not latched
+    description: Fault 直接跟随 EStop 电平，松开 EStop 后无需 Reset 即自动清除故障，违反 R004 的故障锁存要求。
+    description_en: Fault follows the EStop level directly; releasing EStop clears the fault without Reset, violating the R004 fault latch requirement.
+    category: valid_non_equivalent
+    defect_type: fault_latch
+    target_requirement_ids: [R004]
+    reviewed_by: human_curated
+  - id: syntax_error_sample
+    file: syntax_error_sample.st
+    name: 语句缺少分号导致编译错误
+    name_en: Missing semicolon syntax error sample
+    description: 急停分支中的赋值语句缺少结束分号，IronPLC 在编译阶段报语法错误；用于验证质量引擎把编译失败样本从缺陷检出分母中剥离。
+    description_en: An assignment inside the E-Stop branch is missing its terminating semicolon; IronPLC fails compilation. Used to verify the quality gate excludes compile-error samples from the defect-detection denominator.
+    category: compile_error
+    defect_type: syntax_error
+    target_requirement_ids: []
+    reviewed_by: human_curated
+  - id: equivalent_refactor
+    file: equivalent_refactor.st
+    name: 布尔表达式等价重构
+    name_en: Boolean expression equivalent refactor
+    description: 将自锁保持与输出安全链改写为合并的布尔表达式（德摩根形式），与原参考程序在全部输入序列上逻辑等价；用于验证质量引擎将其归类为等价变异并从分母剥离。
+    description_en: Rewrites the latch hold and output safety chain into a combined De Morgan boolean expression, logically equivalent to the reference on every input sequence. Used to verify the quality gate classifies it as an equivalent mutant and excludes it from the denominator.
+    category: equivalent_mutant
+    defect_type: equivalent_refactor
+    target_requirement_ids: []
+    reviewed_by: human_curated

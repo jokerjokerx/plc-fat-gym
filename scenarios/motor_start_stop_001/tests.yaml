@@ -1,0 +1,229 @@
+schema_version: "1.0"
+scenario_id: motor_start_stop_001
+test_cases:
+  - id: tc01_initial_state
+    name: 初始状态停止且无故障
+    name_en: Initial stopped state without fault
+    category: initialization
+    requirement_ids: [R001]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 1
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 2
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+
+  - id: tc02_start_latch_hold
+    name: 点动启动并自锁保持运行
+    name_en: Momentary start with self-latch hold
+    category: normal
+    requirement_ids: [R002, R001]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 1
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 2
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 3
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 4
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+
+  - id: tc03_normal_stop
+    name: 正常运行停止与再次启动
+    name_en: Normal stop and restart
+    category: normal
+    requirement_ids: [R002, R003]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 1
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 2
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 3
+        set: { Start: false, Stop: true, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 4
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 5
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 6
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 7
+        set: { Start: false, Stop: true, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+
+  - id: tc04_stop_overrides_start
+    name: 启停同按时停止优先
+    name_en: Stop overrides Start when pressed together
+    category: boundary
+    requirement_ids: [R003]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 1
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 2
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 3
+        set: { Start: true, Stop: true, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 4
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 5
+        set: { Start: true, Stop: true, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 6
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 7
+        set: { Start: true, Stop: true, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+
+  - id: tc05_estop_fault_latch
+    name: 急停立即停机并锁存故障
+    name_en: E-Stop trips motor and latches fault
+    category: fault
+    requirement_ids: [R004]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 1
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 2
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 3
+        set: { Start: false, Stop: false, EStop: true, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 4
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 5
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: true }
+
+  - id: tc06_start_blocked_during_fault
+    name: 故障期间禁止误启动且急停时复位无效
+    name_en: Start blocked while faulted and reset ignored during E-Stop
+    category: fault
+    requirement_ids: [R005, R004]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 1
+        set: { Start: false, Stop: false, EStop: true, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 2
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 3
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 4
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 5
+        set: { Start: false, Stop: false, EStop: true, Reset: true }
+        expect: { Motor: false, Fault: true }
+      - scan: 6
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 7
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: true }
+
+  - id: tc07_reset_and_restart
+    name: 故障复位与重启恢复运行
+    name_en: Fault reset and restart recovery
+    category: recovery
+    requirement_ids: [R006, R004, R002]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 1
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 2
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 3
+        set: { Start: false, Stop: false, EStop: true, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 4
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 5
+        set: { Start: false, Stop: false, EStop: false, Reset: true }
+        expect: { Motor: false, Fault: false }
+      - scan: 6
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 7
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 8
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 9
+        set: { Start: false, Stop: true, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 10
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+
+  - id: tc08_estop_overrides_all
+    name: 急停优先于启停组合与复位后停止优先保持
+    name_en: E-Stop dominates combined inputs and stop priority persists after reset
+    category: boundary
+    requirement_ids: [R004, R003, R005]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 1
+        set: { Start: true, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 2
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: true, Fault: false }
+      - scan: 3
+        set: { Start: true, Stop: true, EStop: true, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 4
+        set: { Start: false, Stop: false, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: true }
+      - scan: 5
+        set: { Start: false, Stop: false, EStop: false, Reset: true }
+        expect: { Motor: false, Fault: false }
+      - scan: 6
+        set: { Start: true, Stop: true, EStop: false, Reset: false }
+        expect: { Motor: false, Fault: false }
+      - scan: 7
+        set: { Start: true, Stop: false, EStop: true, Reset: false }
+        expect: { Motor: false, Fault: true }

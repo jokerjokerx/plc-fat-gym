@@ -1,0 +1,382 @@
+schema_version: "1.0"
+scenario_id: multi_conveyor_005
+test_cases:
+  - id: tc01_initial_state
+    name: 初始状态三条皮带全停且无报警
+    name_en: Initial all-stopped state without alarm
+    category: initialization
+    requirement_ids: [R001]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 1
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 2
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+
+  - id: tc02_reverse_start_sequence
+    name: 逆序逐级启动时序验证 Belt3→Belt2→Belt1
+    name_en: Reverse-order staged start timing Belt3 to Belt2 to Belt1
+    category: normal
+    requirement_ids: [R001, R002, R003]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 1
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 2
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 3
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 4
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 5
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 6
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 7
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 8
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 9
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 10
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 11
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 12
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+
+  - id: tc03_start_delay_boundary
+    name: 未到延时上游禁止启动且重复Start不打断序列
+    name_en: Upstream belts held off before delay and repeated Start does not disturb sequence
+    category: boundary
+    requirement_ids: [R002, R003]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 1
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 2
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 3
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 4
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 5
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 6
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 7
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 8
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 9
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 10
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+
+  - id: tc04_sequential_stop_drain
+    name: 正常顺序延时排空停机 Belt1→Belt2→Belt3
+    name_en: Normal sequential delayed drain stop Belt1 to Belt2 to Belt3
+    category: normal
+    requirement_ids: [R003, R004]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 1
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+      - scan: 2
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 3
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 4
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 5
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 6
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 7
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 8
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 9
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 10
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 11
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 12
+        set: { Start: false, Stop: true, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 13
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 14
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 15
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 16
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 17
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 18
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 19
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 20
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+
+  - id: tc05_jam_emergency_stop_latch
+    name: 堵塞立即全停并锁存报警
+    name_en: Jam immediately trips all belts and latches alarm
+    category: fault
+    requirement_ids: [R003, R005]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 1
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+      - scan: 2
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 3
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 4
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 5
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 6
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 7
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 8
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 9
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 10
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 11
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 12
+        set: { Start: false, Stop: false, JamSensor: true, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 13
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 14
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 15
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+
+  - id: tc06_start_blocked_while_alarm_latched
+    name: 报警锁存期间禁止启动且堵塞时复位无效
+    name_en: Start blocked while alarm latched and reset ignored during active jam
+    category: fault
+    requirement_ids: [R002, R005, R006]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 1
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+      - scan: 2
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 3
+        set: { Start: false, Stop: false, JamSensor: true, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 4
+        set: { Start: false, Stop: false, JamSensor: true, Reset: true }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 5
+        set: { Start: false, Stop: false, JamSensor: true, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 6
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 7
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 8
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 9
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 10
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+
+  - id: tc07_fault_reset_and_restart
+    name: 故障清除后逆序重新启动并恢复运行
+    name_en: Fault reset then fresh reverse-order restart
+    category: recovery
+    requirement_ids: [R002, R003, R005, R006]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 1
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+      - scan: 2
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 3
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 4
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 5
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 6
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 7
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 8
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 9
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 10
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 11
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+      - scan: 12
+        set: { Start: false, Stop: false, JamSensor: true, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 13
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 14
+        set: { Start: false, Stop: false, JamSensor: false, Reset: true }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 15
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 16
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 17
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 18
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 19
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 20
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 21
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 22
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 23
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 24
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 25
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+
+  - id: tc08_jam_during_start_restart_reverse
+    name: 启动过程中堵塞急停后复位并重新从Belt3逆序启动
+    name_en: Jam during start-up then reset and fresh reverse-order restart
+    category: recovery
+    requirement_ids: [R003, R005, R006]
+    steps:
+      - scan: 0
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 1
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 2
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 3
+        set: { Start: false, Stop: false, JamSensor: true, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 4
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: true, Running: false }
+      - scan: 5
+        set: { Start: false, Stop: false, JamSensor: false, Reset: true }
+        expect: { Belt3: false, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 6
+        set: { Start: true, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 7
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 8
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 9
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: false, Belt1: false, Alarm: false, Running: false }
+      - scan: 10
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 11
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 12
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 13
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: false, Alarm: false, Running: false }
+      - scan: 14
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }
+      - scan: 15
+        set: { Start: false, Stop: false, JamSensor: false, Reset: false }
+        expect: { Belt3: true, Belt2: true, Belt1: true, Alarm: false, Running: true }

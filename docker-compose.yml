@@ -1,0 +1,29 @@
+name: plc-fat-gym
+
+services:
+  plc-fat-gym:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        IRONPLC_VERSION: "0.241.0"
+    image: plc-fat-gym:0.1.0
+    platform: linux/amd64
+    init: true
+    read_only: true
+    network_mode: none
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    volumes:
+      - artifacts:/app/artifacts
+    environment:
+      PLC_FAT_GYM_IRONPLC_DIR: /opt/ironplc
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: ["scenarios"]
+
+volumes:
+  artifacts:

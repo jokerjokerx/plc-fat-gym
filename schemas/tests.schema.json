@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "TestCaseSpec": {
+      "additionalProperties": false,
+      "description": "One deterministic test case executed by the scenario runner.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "name_en": {
+          "default": "",
+          "title": "Name En",
+          "type": "string"
+        },
+        "category": {
+          "default": "normal",
+          "enum": [
+            "normal",
+            "fault",
+            "boundary",
+            "recovery",
+            "initialization"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirement Ids",
+          "type": "array"
+        },
+        "scan_interval_ms": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scan Interval Ms"
+        },
+        "total_scans": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Scans"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/TestStepSpec"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "steps"
+      ],
+      "title": "TestCaseSpec",
+      "type": "object"
+    },
+    "TestStepSpec": {
+      "additionalProperties": false,
+      "description": "A single stimulus / expectation point inside a test case.",
+      "properties": {
+        "scan": {
+          "minimum": 0,
+          "title": "Scan",
+          "type": "integer"
+        },
+        "set": {
+          "additionalProperties": true,
+          "title": "Set",
+          "type": "object"
+        },
+        "expect": {
+          "additionalProperties": true,
+          "title": "Expect",
+          "type": "object"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
+        }
+      },
+      "required": [
+        "scan"
+      ],
+      "title": "TestStepSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root model for ``tests.yaml``.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "scenario_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scenario Id"
+    },
+    "test_cases": {
+      "items": {
+        "$ref": "#/$defs/TestCaseSpec"
+      },
+      "minItems": 1,
+      "title": "Test Cases",
+      "type": "array"
+    }
+  },
+  "required": [
+    "test_cases"
+  ],
+  "title": "ScenarioTestSuite",
+  "type": "object"
+}

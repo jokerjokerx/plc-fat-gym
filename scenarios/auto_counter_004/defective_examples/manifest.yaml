@@ -1,0 +1,52 @@
+schema_version: "1.0"
+defects:
+  - id: level_triggered_bug
+    file: level_triggered_bug.st
+    name: 电平触发导致持续高电平重复累加
+    name_en: Level-triggered counting repeats while pulse is held high
+    description: 未使用上升沿检测，SensorPulse 持续为 TRUE 时每个扫描周期都使 Count 加一，违反 R003，并会提前触达 TargetCount。
+    description_en: No rising-edge detection; while SensorPulse stays TRUE, Count increments every scan cycle, violating R003 and reaching TargetCount early.
+    category: valid_non_equivalent
+    defect_type: level_trigger
+    target_requirement_ids: [R003]
+    reviewed_by: human_curated
+  - id: off_by_one_full
+    file: off_by_one_full.st
+    name: 满批比较差一（大于而非大于等于）
+    name_en: Off-by-one batch-full comparison
+    description: 满批条件写成 Count > TargetCount 而非 Count >= TargetCount，达到目标值当拍不置位 BatchFull 且仍保持 Running，需要多计一个脉冲才判满，违反 R005。
+    description_en: Batch-full condition uses Count > TargetCount instead of >=; at exactly TargetCount BatchFull stays FALSE and Running stays TRUE until one extra pulse arrives, violating R005.
+    category: valid_non_equivalent
+    defect_type: off_by_one
+    target_requirement_ids: [R005]
+    reviewed_by: human_curated
+  - id: no_reset_clear
+    file: no_reset_clear.st
+    name: 复位只清零计数未清除满批标志
+    name_en: Reset clears count but not BatchFull
+    description: Reset 清除了 CTU 的 Count，但 BatchFull 为只置位不清除的锁存，复位后 BatchFull 仍为 TRUE 且 Running 无法恢复，违反 R006。
+    description_en: Reset clears the CTU Count, but BatchFull is set-only and never cleared; after reset BatchFull remains TRUE and Running cannot recover, violating R006.
+    category: valid_non_equivalent
+    defect_type: reset_logic
+    target_requirement_ids: [R006]
+    reviewed_by: human_curated
+  - id: counts_when_disabled
+    file: counts_when_disabled.st
+    name: 未使能时仍然计数
+    name_en: Counts pulses while disabled
+    description: CU 门控缺少 Enable 条件，Enable=FALSE 时 SensorPulse 的上升沿依然使 Count 递增，违反 R004。
+    description_en: The CU gate omits Enable; a SensorPulse rising edge still increments Count while Enable=FALSE, violating R004.
+    category: valid_non_equivalent
+    defect_type: enable_gating
+    target_requirement_ids: [R004]
+    reviewed_by: human_curated
+  - id: ignores_full_stop
+    file: ignores_full_stop.st
+    name: 满批后继续超额计数且 Running 未关闭
+    name_en: Counts past full batch and keeps Running asserted
+    description: 满批后 CU 未屏蔽且 Running 仍直接跟随 Enable，后续脉冲会继续超额累加 Count 且 Running 不关闭，违反 R005。
+    description_en: After batch-full the CU is not masked and Running still follows Enable directly; further pulses keep incrementing Count and Running stays TRUE, violating R005.
+    category: valid_non_equivalent
+    defect_type: full_stop
+    target_requirement_ids: [R005]
+    reviewed_by: human_curated

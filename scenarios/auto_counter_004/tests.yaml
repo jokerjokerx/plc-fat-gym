@@ -1,0 +1,317 @@
+schema_version: "1.0"
+scenario_id: auto_counter_004
+test_cases:
+  - id: tc01_initial_state
+    name: 初始状态计数为零并随使能运行
+    name_en: Initial zero count and running indicator on enable
+    category: initialization
+    requirement_ids: [R001]
+    steps:
+      - scan: 0
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 1
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 2
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+
+  - id: tc02_enable_single_count
+    name: 使能后每个上升沿单次计数
+    name_en: Single increment per rising edge while enabled
+    category: normal
+    requirement_ids: [R002, R001]
+    steps:
+      - scan: 0
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 1
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+      - scan: 2
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 3
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 4
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 5
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 6
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 3, BatchFull: false, Running: true }
+      - scan: 7
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 3, BatchFull: false, Running: true }
+
+  - id: tc03_level_hold_no_repeat
+    name: 持续高电平不得重复计数
+    name_en: Held-high level must not repeat count
+    category: boundary
+    requirement_ids: [R003, R002]
+    steps:
+      - scan: 0
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 1
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 2
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 3
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 4
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 5
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 6
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 7
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 8
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+
+  - id: tc04_disabled_ignores_pulses
+    name: 未使能忽略脉冲且运行指示关闭
+    name_en: Disabled state ignores pulses and deasserts Running
+    category: boundary
+    requirement_ids: [R004, R001]
+    steps:
+      - scan: 0
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 1
+        set: { Enable: false, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 2
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 3
+        set: { Enable: false, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 4
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 5
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 6
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 7
+        set: { Enable: false, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: false }
+      - scan: 8
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: false }
+      - scan: 9
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 10
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+
+  - id: tc05_reach_target_full
+    name: 达到目标置位满批停计并关闭运行
+    name_en: Reaching target asserts BatchFull, stops count and clears Running
+    category: normal
+    requirement_ids: [R005, R002]
+    steps:
+      - scan: 0
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 1
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+      - scan: 2
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 3
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 4
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 5
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 6
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 3, BatchFull: false, Running: true }
+      - scan: 7
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 3, BatchFull: false, Running: true }
+      - scan: 8
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 4, BatchFull: false, Running: true }
+      - scan: 9
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 4, BatchFull: false, Running: true }
+      - scan: 10
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 5, BatchFull: true, Running: false }
+      - scan: 11
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 5, BatchFull: true, Running: false }
+
+  - id: tc06_reset_clears_and_recounts
+    name: 复位清零清满批并重新计数
+    name_en: Reset clears count and full flag, then counting restarts
+    category: recovery
+    requirement_ids: [R006, R005]
+    steps:
+      - scan: 0
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 3 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 1
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 3 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 2
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 3 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 3
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 3 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 4
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 3 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 5
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 3 }
+        expect: { Count: 3, BatchFull: true, Running: false }
+      - scan: 6
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 3 }
+        expect: { Count: 3, BatchFull: true, Running: false }
+      - scan: 7
+        set: { Enable: true, SensorPulse: false, Reset: true, TargetCount: 3 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+      - scan: 8
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 3 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+      - scan: 9
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 3 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 10
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 3 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 11
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 3 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 12
+        set: { Enable: true, SensorPulse: false, Reset: true, TargetCount: 3 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+
+  - id: tc07_reset_pulse_conflict
+    name: 复位与计数脉冲同周期时复位优先
+    name_en: Reset takes priority over coincident pulse edge
+    category: boundary
+    requirement_ids: [R006, R002]
+    steps:
+      - scan: 0
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+      - scan: 1
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 2
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 3
+        set: { Enable: true, SensorPulse: true, Reset: true, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+      - scan: 4
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+      - scan: 5
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+      - scan: 6
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 7
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 5 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 8
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 5 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+
+  - id: tc08_full_stops_counting_and_reset
+    name: 满批后忽略新脉冲且复位后可重新计数
+    name_en: Full batch ignores further pulses and reset allows recount
+    category: boundary
+    requirement_ids: [R005, R006]
+    steps:
+      - scan: 0
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 2 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 1
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 2 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 2
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 2 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 3
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 2 }
+        expect: { Count: 2, BatchFull: true, Running: false }
+      - scan: 4
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 2 }
+        expect: { Count: 2, BatchFull: true, Running: false }
+      - scan: 5
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 2 }
+        expect: { Count: 2, BatchFull: true, Running: false }
+      - scan: 6
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 2 }
+        expect: { Count: 2, BatchFull: true, Running: false }
+      - scan: 7
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 2 }
+        expect: { Count: 2, BatchFull: true, Running: false }
+      - scan: 8
+        set: { Enable: true, SensorPulse: false, Reset: true, TargetCount: 2 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+      - scan: 9
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 2 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 10
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 2 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 11
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 2 }
+        expect: { Count: 2, BatchFull: true, Running: false }
+
+  - id: tc09_target_zero_never_full
+    name: 目标值非正时不置位满批
+    name_en: Non-positive target never asserts BatchFull
+    category: boundary
+    requirement_ids: [R005, R002]
+    steps:
+      - scan: 0
+        set: { Enable: false, SensorPulse: false, Reset: false, TargetCount: 0 }
+        expect: { Count: 0, BatchFull: false, Running: false }
+      - scan: 1
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 0 }
+        expect: { Count: 0, BatchFull: false, Running: true }
+      - scan: 2
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 0 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 3
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 0 }
+        expect: { Count: 1, BatchFull: false, Running: true }
+      - scan: 4
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 0 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 5
+        set: { Enable: true, SensorPulse: false, Reset: false, TargetCount: 0 }
+        expect: { Count: 2, BatchFull: false, Running: true }
+      - scan: 6
+        set: { Enable: true, SensorPulse: true, Reset: false, TargetCount: 0 }
+        expect: { Count: 3, BatchFull: false, Running: true }

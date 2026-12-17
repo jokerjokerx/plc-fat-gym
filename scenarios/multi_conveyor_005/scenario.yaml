@@ -1,0 +1,80 @@
+schema_version: "1.0"
+id: multi_conveyor_005
+name: 多级传送带逆序启动与顺序延时停机控制
+name_en: Multi-Stage Conveyor Sequential Start/Stop
+description: 工业三级串联传送带控制单元。逆序启动防堆料：收到 Start 且无报警时立即启动下游出口皮带 Belt3，经 TON(T#40ms) 延时后启动中游 Belt2，再经 TON(T#40ms) 延时后启动上游进料皮带 Belt1 并置位 Running；顺序停机防残留：运行中收到 Stop 时先立即停止上游 Belt1，经 TON(T#30ms) 排空后停止 Belt2，再经 TON(T#30ms) 排空后停止 Belt3；任意时刻 JamSensor=TRUE 立即紧急停止全部三条皮带并锁存 Alarm，仅当 JamSensor=FALSE 且 Reset=TRUE 时清除报警并可重新逆序启动。
+description_en: "Industrial three-stage conveyor line. Reverse-order start prevents material pile-up: Start (with no alarm) immediately starts the downstream Belt3, starts Belt2 after a TON(T#40ms) delay, then starts the upstream Belt1 after a second TON(T#40ms) delay and asserts Running. Sequential stop clears material: Stop while running immediately stops the upstream Belt1, stops Belt2 after TON(T#30ms), then stops Belt3 after a second TON(T#30ms). JamSensor=TRUE at any time trips all three belts immediately and latches Alarm; only JamSensor=FALSE with Reset=TRUE clears the alarm and allows a fresh reverse-order start."
+category: sequential_control
+difficulty: intermediate
+environment:
+  simulation_only: true
+  scan_interval_ms: 10
+  duration_ms: 1500
+  max_scans: 150
+  dialect: iec61131-3-ed2
+inputs:
+  Start:
+    type: BOOL
+    initial: false
+    description: 启动按钮（无报警待机时 TRUE 启动逆序启动序列）
+    description_en: Start pushbutton (TRUE starts the reverse-order start sequence when idle and not alarmed)
+  Stop:
+    type: BOOL
+    initial: false
+    description: 停止按钮（运行/启动过程中 TRUE 触发顺序延时停机）
+    description_en: Stop pushbutton (TRUE triggers the sequential delayed stop while running or starting)
+  JamSensor:
+    type: BOOL
+    initial: false
+    description: 堵塞传感器（TRUE 立即全停并锁存报警）
+    description_en: Jam sensor (TRUE trips all belts immediately and latches the alarm)
+  Reset:
+    type: BOOL
+    initial: false
+    description: 故障复位按钮（仅 JamSensor=FALSE 且 Reset=TRUE 时清除报警锁存）
+    description_en: Fault reset pushbutton (clears the latched alarm only when JamSensor=FALSE and Reset=TRUE)
+outputs:
+  Belt3:
+    type: BOOL
+    initial: false
+    description: 下游出口皮带（逆序启动最先启动、顺序停机最后停止）
+    description_en: Downstream discharge belt (starts first and stops last)
+  Belt2:
+    type: BOOL
+    initial: false
+    description: 中游皮带（Belt3 稳定 40ms 后启动，Belt1 停止 30ms 后停止）
+    description_en: Middle belt (starts 40 ms after Belt3, stops 30 ms after Belt1)
+  Belt1:
+    type: BOOL
+    initial: false
+    description: 上游进料皮带（逆序启动最后启动、收到 Stop 最先停止）
+    description_en: Upstream feed belt (starts last on start, stops first on Stop)
+  Alarm:
+    type: BOOL
+    initial: false
+    description: 堵塞报警锁存（JamSensor 触发后保持到满足复位条件）
+    description_en: Latched jam alarm (held until reset conditions are met)
+  Running:
+    type: BOOL
+    initial: false
+    description: 全线运行指示（三条皮带全部启动完成时 TRUE）
+    description_en: Line running indication (TRUE once all three belts are running)
+requirements:
+  - id: R001
+    description: 初始状态下三条皮带全部停止（Belt1=Belt2=Belt3=FALSE）、Running=FALSE、Alarm=FALSE。
+    description_en: At the initial scan all three belts are stopped (Belt1=Belt2=Belt3=FALSE), Running=FALSE and Alarm=FALSE.
+  - id: R002
+    description: 无报警待机（Alarm=FALSE）且 Stop=FALSE 时按 Start，立即启动下游 Belt3=TRUE；此阶段 Belt2=FALSE、Belt1=FALSE、Running=FALSE；松开 Start 不中断已开始的启动序列；启动过程中再次按 Start 不得重启或跳过延时；待机时 Start 与 Stop 同时为 TRUE 不启动。
+    description_en: Pressing Start while idle, not alarmed and Stop=FALSE immediately starts the downstream Belt3=TRUE; Belt2 and Belt1 stay FALSE and Running stays FALSE; releasing Start does not abort the sequence and re-pressing Start during start-up neither restarts nor skips delays; Start and Stop together at idle do not start.
+  - id: R003
+    description: 逆序启动逐级延时：Belt3 启动后经 TON(T#40ms) 延时才启动 Belt2=TRUE；Belt2 启动后再经 TON(T#40ms) 延时才启动上游 Belt1=TRUE，此时 Running=TRUE；延时未到前 Belt2、Belt1 必须保持 FALSE。
+    description_en: Reverse-order start delays - Belt2=TRUE starts only after TON(T#40ms) from Belt3 start, and Belt1=TRUE starts only after a second TON(T#40ms) from Belt2 start, at which point Running=TRUE; Belt2 and Belt1 remain FALSE until their delays elapse.
+  - id: R004
+    description: 顺序延时停机：运行中收到 Stop=TRUE 时立即停止上游 Belt1=FALSE（Running 同时变为 FALSE）；经 TON(T#30ms) 排空后停止 Belt2=FALSE；再经 TON(T#30ms) 排空后停止 Belt3=FALSE；排空期间下级皮带保持运行，停机完成后三条皮带全停；停机过程中忽略 Start，直至回到待机态。
+    description_en: Sequential delayed stop - Stop=TRUE while running immediately stops the upstream Belt1=FALSE (Running drops to FALSE); Belt2 stops after TON(T#30ms), then Belt3 stops after a second TON(T#30ms); downstream belts keep running during drain and Start is ignored until all belts are stopped.
+  - id: R005
+    description: 堵塞急停与报警锁存：任意时刻 JamSensor=TRUE 立即紧急停止全部三条皮带（Belt1=Belt2=Belt3=FALSE，Running=FALSE）并锁存 Alarm=TRUE；JamSensor 恢复 FALSE 后 Alarm 保持 TRUE，直至满足复位条件。
+    description_en: Jam trip and alarm latch - JamSensor=TRUE at any time immediately stops all three belts (Belt1=Belt2=Belt3=FALSE, Running=FALSE) and latches Alarm=TRUE; after JamSensor returns FALSE, Alarm stays TRUE until the reset condition is met.
+  - id: R006
+    description: 故障恢复与重启：仅当 JamSensor=FALSE 且 Reset=TRUE 时清除 Alarm=FALSE 并回到全停待机态；Alarm=TRUE 或 JamSensor=TRUE 期间按 Reset 不生效、按 Start 不得启动任何皮带；复位后重新按 Start 可按 Belt3→Belt2→Belt1 的逆序完整重启。
+    description_en: Fault recovery and restart - only JamSensor=FALSE with Reset=TRUE clears Alarm=FALSE and returns to the all-stopped idle state; Reset is ignored while Alarm=TRUE or JamSensor=TRUE, and Start must not start any belt while the alarm is latched; after reset, a fresh Start performs the complete Belt3-to-Belt2-to-Belt1 reverse-order start.

@@ -1,0 +1,65 @@
+schema_version: "1.0"
+id: motor_start_stop_001
+name: 电机启停与自锁急停控制
+name_en: Motor Start-Stop with Latch and E-Stop
+description: 工业电机启停控制单元。点动 Start 启动电机并自锁保持；Stop 优先于 Start；EStop 触发后立即停机并锁存 Fault；故障锁存期间禁止重新启动；仅在 EStop 释放且按下 Reset 后清除故障，随后可按 Start 重新启动恢复运行。
+description_en: Industrial motor start-stop control unit. A momentary Start energizes the motor and latches it on; Stop overrides Start; EStop trips the motor immediately and latches Fault; restarting is inhibited while the fault is latched; Fault clears only when EStop is released and Reset is pressed, after which Start can restart the motor.
+category: basic_control
+difficulty: beginner
+environment:
+  simulation_only: true
+  scan_interval_ms: 10
+  duration_ms: 3000
+  max_scans: 300
+  dialect: iec61131-3-ed2
+inputs:
+  Start:
+    type: BOOL
+    initial: false
+    description: 启动按钮（常开点动，TRUE 表示按下）
+    description_en: Momentary start pushbutton (TRUE while pressed)
+  Stop:
+    type: BOOL
+    initial: false
+    description: 停止按钮（TRUE 表示按下）
+    description_en: Stop pushbutton (TRUE while pressed)
+  EStop:
+    type: BOOL
+    initial: false
+    description: 急停信号（TRUE 表示急停触发）
+    description_en: Emergency stop signal (TRUE when tripped)
+  Reset:
+    type: BOOL
+    initial: false
+    description: 故障复位按钮（TRUE 表示按下）
+    description_en: Fault reset pushbutton (TRUE while pressed)
+outputs:
+  Motor:
+    type: BOOL
+    initial: false
+    description: 电机运行接触器输出
+    description_en: Motor contactor output
+  Fault:
+    type: BOOL
+    initial: false
+    description: 急停故障锁存指示
+    description_en: Latched E-Stop fault indication
+requirements:
+  - id: R001
+    description: 初始状态下电机停止（Motor=FALSE）且无故障锁存（Fault=FALSE）。
+    description_en: At the initial scan the motor is stopped (Motor=FALSE) and no fault is latched (Fault=FALSE).
+  - id: R002
+    description: 在无故障、无急停、无停止条件下，Start=TRUE 启动电机并自锁；Start 释放后电机保持运行。
+    description_en: With no fault, no E-Stop and no stop request, Start=TRUE energizes the motor and latches it on; the motor keeps running after Start is released.
+  - id: R003
+    description: Stop=TRUE 立即停止电机并解除自锁；Start 与 Stop 同时为 TRUE 时停止优先，电机不得运行。
+    description_en: Stop=TRUE immediately stops the motor and drops the latch; when Start and Stop are TRUE at the same time, stop has priority and the motor must not run.
+  - id: R004
+    description: EStop=TRUE 立即停止电机并锁存 Fault=TRUE；EStop 释放后 Fault 保持 TRUE，直到被复位。
+    description_en: EStop=TRUE immediately stops the motor and latches Fault=TRUE; Fault stays TRUE after EStop is released until reset.
+  - id: R005
+    description: 故障锁存期间（Fault=TRUE）按 Start 不得启动电机；EStop=TRUE 时按 Reset 不得清除故障。
+    description_en: While Fault=TRUE, pressing Start must not start the motor; pressing Reset while EStop=TRUE must not clear the fault.
+  - id: R006
+    description: 仅当 EStop=FALSE 且 Reset=TRUE 时清除 Fault；复位后再次按下 Start 可重新启动电机并恢复自锁运行。
+    description_en: Fault clears only when EStop=FALSE and Reset=TRUE; after reset, pressing Start again restarts the motor with normal latched operation.

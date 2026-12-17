@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "DefectSampleSpec": {
+      "additionalProperties": false,
+      "description": "One defective (non-equivalent) program example shipped with a scenario.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "file": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "name_en": {
+          "default": "",
+          "title": "Name En",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "description_en": {
+          "default": "",
+          "title": "Description En",
+          "type": "string"
+        },
+        "category": {
+          "default": "valid_non_equivalent",
+          "enum": [
+            "valid_non_equivalent",
+            "compile_error",
+            "equivalent_mutant",
+            "inconclusive"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "defect_type": {
+          "default": "logic",
+          "title": "Defect Type",
+          "type": "string"
+        },
+        "target_requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Target Requirement Ids",
+          "type": "array"
+        },
+        "reviewed_by": {
+          "default": "human_curated",
+          "title": "Reviewed By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "file",
+        "name"
+      ],
+      "title": "DefectSampleSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root model for ``defective_examples/manifest.yaml``.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "defects": {
+      "items": {
+        "$ref": "#/$defs/DefectSampleSpec"
+      },
+      "title": "Defects",
+      "type": "array"
+    }
+  },
+  "title": "DefectsManifest",
+  "type": "object"
+}

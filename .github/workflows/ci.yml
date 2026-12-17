@@ -1,0 +1,194 @@
+name: CI
+
+"on":
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python 3.12
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.3"
+          enable-cache: true
+
+      - name: Install IronPLC v0.241.0 (Linux x86_64 musl)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="0.241.0"
+          archive="ironplcc-x86_64-linux-musl.tar.gz"
+          sha256="7339d862d137def67c401647236cd4417557ee8c19f0891f5ce7faaab33c6449"
+          install_dir="$RUNNER_TEMP/ironplc"
+          archive_path="$RUNNER_TEMP/$archive"
+          mkdir -p "$install_dir"
+          curl -fsSL -o "$archive_path" \
+            "https://github.com/ironplc/ironplc/releases/download/v${version}/${archive}"
+          echo "${sha256}  ${archive_path}" | sha256sum -c -
+          tar -xzf "$archive_path" -C "$install_dir"
+          chmod +x \
+            "$install_dir/ironplcc" \
+            "$install_dir/ironplcvm" \
+            "$install_dir/ironplcmcp" \
+            "$install_dir/ironplcvmd"
+          echo "PLC_FAT_GYM_IRONPLC_DIR=$install_dir" >> "$GITHUB_ENV"
+          "$install_dir/ironplcc" version
+
+      - name: Install IronPLC v0.241.0 (Windows x86_64)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "0.241.0"
+          $asset = "ironplcc-x86_64-windows.exe"
+          $installDir = Join-Path $env:GITHUB_WORKSPACE ".tools\ironplc"
+          $downloadDir = Join-Path $installDir "downloads"
+          New-Item -ItemType Directory -Force -Path $downloadDir, $installDir | Out-Null
+          $installer = Join-Path $downloadDir $asset
+          Invoke-WebRequest -Uri "https://github.com/ironplc/ironplc/releases/download/v$version/$asset" -OutFile $installer
+          # NSIS silent install: /S disables the GUI, /D= must be last and unquoted.
+          Start-Process -FilePath $installer -ArgumentList "/S /D=$installDir" -Wait
+          $cc = Join-Path $installDir "bin\ironplcc.exe"
+          if (-not (Test-Path -LiteralPath $cc)) {
+            throw "IronPLC silent install did not produce $cc"
+          }
+          "PLC_FAT_GYM_IRONPLC_DIR=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & $cc version
+
+      - name: Sync environment (frozen lockfile)
+        shell: bash
+        run: uv sync --python 3.12 --frozen
+
+      - name: Validate all scenarios and JSON Schemas
+        shell: bash
+        run: |
+          uv run --no-sync python - <<'PY'
+          import json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator
+          from plc_fat_gym.scenarios import ScenarioLoader
+
+          schema_paths = sorted(Path("schemas").glob("*.schema.json"))
+          assert len(schema_paths) == 3, f"expected 3 exported JSON Schemas, found {len(schema_paths)}"
+          for schema_path in schema_paths:
+              Draft202012Validator.check_schema(json.loads(schema_path.read_text(encoding="utf-8")))
+
+          loader = ScenarioLoader("scenarios")
+          summaries = loader.list_scenarios()
+          assert len(summaries) == 5, f"expected 5 scenarios, found {len(summaries)}"
+
+          test_cases = 0
+          defects = 0
+          for summary in summaries:
+              bundle = loader.load_scenario(summary.id)
+              test_cases += len(bundle.tests.test_cases)
+              if bundle.defects_manifest is not None:
+                  defects += len(bundle.defects_manifest.defects)
+
+          assert test_cases == 40, f"expected 40 test cases, found {test_cases}"
+          assert defects == 26, f"expected 26 defect samples, found {defects}"
+          print(
+              f"Validated {len(summaries)} scenarios, {test_cases} test cases, "
+              f"{defects} defect samples, and {len(schema_paths)} JSON Schemas."
+          )
+          PY
+
+      - name: Static boundary guard (no MCP SDK in core, no real PLC/network scanning)
+        shell: bash
+        run: |
+          uv run --no-sync python - <<'PY'
+          import re
+          from pathlib import Path
+
+          protected_roots = [
+              Path("src/plc_fat_gym") / name
+              for name in ("core", "backends", "verification", "scenarios", "trace", "reports")
+          ]
+          sdk_path = Path("src/plc_fat_gym/sdk.py")
+          if sdk_path.is_file():
+              protected_roots.append(sdk_path)
+
+          files: list[Path] = []
+          for root in protected_roots:
+              if root.is_file():
+                  files.append(root)
+              elif root.is_dir():
+                  files.extend(sorted(root.rglob("*.py")))
+
+          mcp_import = re.compile(r"^\s*(?:from\s+mcp(?:\.|\s)|import\s+mcp\b)", re.MULTILINE)
+          net_import = re.compile(
+              r"^\s*(?:from|import)\s+"
+              r"(socket|requests|httpx|pymodbus|asyncua|paramiko|telnetlib|urllib\.request|nmap|masscan)\b",
+              re.MULTILINE,
+          )
+          target_flag = re.compile(r"--(?:plc-ip|plc-host|target-host|host|url|endpoint)\b", re.IGNORECASE)
+
+          violations: list[str] = []
+          for path in files:
+              text = path.read_text(encoding="utf-8")
+              for label, pattern in (
+                  ("forbidden MCP SDK import in core layer", mcp_import),
+                  ("forbidden PLC/network dependency in core layer", net_import),
+                  ("forbidden real PLC/target flag in core layer", target_flag),
+              ):
+                  for match in pattern.finditer(text):
+                      line = text.count("\n", 0, match.start()) + 1
+                      violations.append(f"{path.as_posix()}:{line}: {label}: {match.group(0).strip()}")
+
+          pyproject = Path("pyproject.toml").read_text(encoding="utf-8").lower()
+          for dependency in ("pymodbus", "asyncua", "paramiko", "python-nmap", "masscan", "opcua", "snap7", "pycomm3"):
+              if re.search(rf'["\']{re.escape(dependency)}(?:[<>=!~]|["\'])', pyproject):
+                  violations.append(f"pyproject.toml: forbidden network/PLC dependency: {dependency}")
+
+          if violations:
+              print("Boundary guard failed:")
+              for violation in violations:
+                  print(f" - {violation}")
+              raise SystemExit(1)
+
+          print(
+              f"Boundary guard passed: {len(files)} protected Python files scanned; "
+              "no core MCP SDK imports, no network-scanning/PLC dependencies, no target flags."
+          )
+          PY
+
+      - name: Run tests with coverage gate
+        shell: bash
+        run: uv run --no-sync pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80
+
+      - name: End-to-end closed-loop demo
+        shell: bash
+        run: uv run --no-sync python examples/minimal_fat_demo.py

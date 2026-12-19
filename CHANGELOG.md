@@ -18,6 +18,7 @@ These are changes on `main` since the untagged 0.1.0 source baseline. Package me
 
 ### Documentation
 
+- Use the [archive review recipes](README.md#publish-acceptance-cases-to-a-ci-test-dashboard) for a source checkout or an unactivated wheel. The [virtual counter comparison](docs/virtual-counter-evidence.md) now records the normal, boundary and full-suite results and virtual workload for the same five known samples.
 - Follow the wheel-install quick start in English or Chinese with an explicit virtual environment on Linux or Windows; no shell activation is required. ([#12](https://github.com/jokerjokerx/plc-fat-gym/pull/12))
 - The README distinguishes offline PLC evidence from separate CAD and G-code checks; the three projects are not an integrated hardware-validation pipeline. ([#10](https://github.com/jokerjokerx/plc-fat-gym/pull/10))
 

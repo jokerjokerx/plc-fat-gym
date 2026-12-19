@@ -209,46 +209,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          uv build --out-dir dist
+          # The frozen test sync above warmed the dependency and build caches.
+          uv build --offline --out-dir dist
           repo="$PWD"
           temp="${RUNNER_TEMP//\\//}"
-          site="$temp/plc-fat-gym-wheel-site"
-          work="$temp/plc-fat-gym-wheel-cwd"
-          rm -rf "$site" "$work"
-          mkdir -p "$site" "$work"
+          root="$(mktemp -d "$temp/plc-fat-gym-wheel-XXXXXX")"
+          mkdir "$root/work"
+          # Keep the environment itself outside the checkout as well: the
+          # loader also searches module ancestors for a source scenarios/.
           if [ -x .venv/bin/python ]; then
-            py="$repo/.venv/bin/python"
-            cli="$repo/.venv/bin/plc-fat-gym"
+            base="$repo/.venv/bin/python"
+            py="$root/env/bin/python"
           else
-            py="$repo/.venv/Scripts/python.exe"
-            cli="$repo/.venv/Scripts/plc-fat-gym.exe"
+            base="$repo/.venv/Scripts/python.exe"
+            py="$root/env/Scripts/python.exe"
           fi
-          uv pip install --python "$py" --no-deps --target "$site" \
-            dist/plc_fat_gym-0.1.0-py3-none-any.whl
-          cd "$work"
-          export PYTHONPATH="$site"
-          "$cli" scenarios
-          "$py" - <<'PY'
-          from pathlib import Path
-          import plc_fat_gym
-          from plc_fat_gym.scenarios import ScenarioLoader
-
-          module = Path(plc_fat_gym.__file__).resolve()
-          site = Path(next(p for p in __import__("sys").path if p and "plc-fat-gym-wheel-site" in p)).resolve()
-          assert site in module.parents, f"expected wheel module under {site}, got {module}"
-          loader = ScenarioLoader()
-          summaries = loader.list_scenarios()
-          assert len(summaries) == 5, len(summaries)
-          cases = 0
-          defects = 0
-          for summary in summaries:
-              bundle = loader.load_scenario(summary.id)
-              cases += len(bundle.tests.test_cases)
-              if bundle.defects_manifest is not None:
-                  defects += len(bundle.defects_manifest.defects)
-          assert cases == 40 and defects == 26, (cases, defects)
-          print(f"Wheel smoke passed: {len(summaries)} scenarios / {cases} cases / {defects} defects from packaged data")
-          PY
+          UV_PROJECT_ENVIRONMENT="$root/env" uv sync --python "$base" \
+            --frozen --offline --no-dev --no-install-project
+          uv pip install --python "$py" --offline --no-deps dist/*.whl
+          cd "$root/work"
+          unset PYTHONPATH
+          "$py" -I - "$repo" < "$repo/.github/scripts/check_installed_wheel.py"
 
       - name: End-to-end closed-loop demo
         shell: bash

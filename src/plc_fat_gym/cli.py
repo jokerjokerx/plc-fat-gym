@@ -879,9 +879,34 @@ def compare_command(
     typer.echo("PLC-FAT-Gym — Run Comparison (A = baseline, B = candidate)")
     typer.echo(f"Run A:         {comparison.run_id_a}  scenario={comparison.scenario_id_a}  outcome={comparison.outcome_a.value}")
     typer.echo(f"Run B:         {comparison.run_id_b}  scenario={comparison.scenario_id_b}  outcome={comparison.outcome_b.value}")
-    typer.echo(f"Passed delta:  {comparison.passed_delta:+d}")
-    typer.echo("Regressions:   " + (", ".join(comparison.regressions) if comparison.regressions else "none"))
-    typer.echo("Fixes:         " + (", ".join(comparison.fixes) if comparison.fixes else "none"))
+    scope = comparison.comparison_scope
+    if scope is not None:
+        for label, side in (("A", scope.a), ("B", scope.b)):
+            selection = (
+                "selection unknown" if side.selected_case_count is None else
+                f"{side.selected_case_count}/{side.declared_case_count} selected"
+            )
+            typer.echo(
+                f"Case scope {label}:  {side.case_scope} ({selection}); case results: {side.case_result_count}"
+            )
+        descriptions = {
+            "comparable_case_scope": "Matching case scope",
+            "shared_results_only": "Only shared case results are comparable",
+            "not_comparable": "No shared case results; not comparable",
+            "unknown_selection": "Original selection unknown; comparisons cover shared case results only",
+        }
+        typer.echo(f"Comparison:   {descriptions[scope.status]} (shared case results: {scope.shared_result_count})")
+
+    incomplete_scope = scope is not None and scope.status != "comparable_case_scope"
+    delta_note = " (raw totals, not a paired comparison)" if incomplete_scope else ""
+    typer.echo(f"Passed delta:  {comparison.passed_delta:+d}{delta_note}")
+    if scope is not None and scope.status == "not_comparable":
+        typer.echo("Regressions:   n/a (no shared case results)")
+        typer.echo("Fixes:         n/a (no shared case results)")
+    else:
+        shared_note = " (among shared case results)" if incomplete_scope else ""
+        typer.echo("Regressions:   " + (", ".join(comparison.regressions) or "none") + shared_note)
+        typer.echo("Fixes:         " + (", ".join(comparison.fixes) or "none") + shared_note)
 
     console = _console()
     table = Table(title="Per-test-case comparison")

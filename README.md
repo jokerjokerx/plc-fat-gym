@@ -277,6 +277,8 @@ uv run plc-fat-gym mcp-serve
 
 Each persisted run is stored under `artifacts/<run_id>/` with `result.json`, combined `trace.jsonl`, and per-case `traces/<test_case_id>.jsonl` files. `run` prints a structured acceptance report; `quality` prints the strict-denominator test-quality report and writes an immutable snapshot under `artifacts/quality/<scenario_id>/runs/<quality_run_id>/quality_report.json` (plus `quality_report.html` with `--html`), along with the compatibility `quality_report.{json,html}` view under `artifacts/quality/<scenario_id>/`. `quality` exits 0 when the quality gate passes, 1 when it fails, and 2 on invalid input/evidence errors.
 
+`compare` shows both recorded case scopes and how many case results are shared. Matching full suites or matching subsets can have comparable **case scope**; it does not imply identical inputs, backend versions or provenance. If nothing is shared, the comparison is not comparable, rather than “no regressions.” With overlap, verdict changes refer only to the shared case results. Older selections remain unknown. In `compare --json`, read `comparison_scope` alongside `passed_delta`, which remains the difference between the raw pass totals. Exit 0 means the comparison was generated, not that a run passed.
+
 ### Review a suite before running a candidate
 
 `uv run plc-fat-gym show conveyor_sorting_001 --coverage` lists which declared outputs appear in `expect:`, how often, and in which cases. The bundled conveyor suite checks `FaultAlarm` 114 times across 7 cases and expects both `false` and `true`. Use `--json` to find unasserted outputs, BOOL outputs expected in just one state, or stimulus-only cases when reviewing your own suite.

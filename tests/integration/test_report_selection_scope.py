@@ -113,3 +113,43 @@ def test_summary_emits_no_partial_output_when_saved_trace_is_missing(tmp_path):
     assert report.exit_code == 2 and report.stdout == ""
     assert "missing trace file" in report.stderr
     assert {p.relative_to(root) for p in root.rglob("*")} == before
+
+
+def test_cli_compare_does_not_present_disjoint_virtual_runs_as_no_regressions(tmp_path, monkeypatch):
+    with AcceptanceEngine(artifacts_dir=tmp_path) as engine:
+        full = engine.run_scenario(SCENARIO, DEFECT)
+        left = engine.run_scenario(SCENARIO, DEFECT, test_case_ids=[CASE])
+        right = engine.run_scenario(SCENARIO, DEFECT, test_case_ids=["tc02_normal_stop"])
+    assert (full.outcome.value, full.passed_cases, full.total_cases) == ("REJECTED", 5, 7)
+    assert (left.outcome.value, left.passed_cases, left.total_cases) == ("ACCEPTED", 1, 1)
+    assert (right.outcome.value, right.passed_cases, right.total_cases) == ("ACCEPTED", 1, 1)
+    assert full.program_sha256 == left.program_sha256 == right.program_sha256
+
+    def offline(*args, **kwargs):
+        pytest.fail("reviewing a stored comparison cannot start the runtime or reload a scenario")
+
+    monkeypatch.setattr(AcceptanceEngine, "_get_backend", offline)
+    monkeypatch.setattr(AcceptanceEngine, "get_scenario", offline)
+    runner = CliRunner()
+    command = ["--artifacts-dir", str(tmp_path), "--scenarios-dir", str(tmp_path / "absent"), "compare"]
+    partial = runner.invoke(app, [*command, full.run_id, left.run_id, "--json"])
+    assert partial.exit_code == 0 and partial.stderr == ""
+    payload = json.loads(partial.stdout)
+    assert payload["passed_delta"] == -4  # Retain the old raw totals for callers.
+    assert payload["comparison_scope"] == {
+        "selection_relation": "overlap", "status": "shared_results_only",
+        "a": {"case_scope": "full", "declared_case_count": 7, "selected_case_count": 7, "case_result_count": 7},
+        "b": {"case_scope": "subset", "declared_case_count": 7, "selected_case_count": 1, "case_result_count": 1},
+        "shared_selected_case_count": 1, "shared_result_count": 1,
+    }
+    disjoint_json = runner.invoke(app, [*command, left.run_id, right.run_id, "--json"])
+    assert disjoint_json.exit_code == 0
+    payload = json.loads(disjoint_json.stdout)
+    assert payload["passed_delta"] == 0 and payload["regressions"] == []
+    assert payload["comparison_scope"]["status"] == "not_comparable"
+    assert payload["comparison_scope"]["shared_result_count"] == 0
+    disjoint_text = runner.invoke(app, [*command, left.run_id, right.run_id])
+    assert disjoint_text.exit_code == 0
+    assert "No shared case results; not comparable" in disjoint_text.stdout
+    assert "Regressions:   n/a (no shared case results)" in disjoint_text.stdout
+    assert "Regressions:   none" not in disjoint_text.stdout

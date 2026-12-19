@@ -31,6 +31,30 @@ class CaseComparison(BaseModel):
     trace_diff: TraceDiffResult | None = None
 
 
+class RunSelectionScope(BaseModel):
+    """Recorded selection and actual case results on one side of a comparison."""
+
+    case_scope: Literal["full", "subset", "unknown"]
+    declared_case_count: int | None
+    selected_case_count: int | None
+    case_result_count: int
+
+
+SelectionRelation = Literal["same_full_suite", "same_subset", "overlap", "disjoint", "empty", "unknown"]
+ScopeComparability = Literal["comparable_case_scope", "shared_results_only", "not_comparable", "unknown_selection"]
+
+
+class ComparisonScope(BaseModel):
+    """Which case results can be paired, not whether inputs or provenance match."""
+
+    selection_relation: SelectionRelation
+    status: ScopeComparability
+    a: RunSelectionScope
+    b: RunSelectionScope
+    shared_selected_case_count: int | None
+    shared_result_count: int
+
+
 class RegressionReport(BaseModel):
     """Aggregate comparison of two :class:`ScenarioRunReport` objects."""
 
@@ -46,6 +70,60 @@ class RegressionReport(BaseModel):
     regressions: list[str] = Field(default_factory=list)
     fixes: list[str] = Field(default_factory=list)
     case_comparisons: list[CaseComparison] = Field(default_factory=list)
+    # Older serialized comparison objects did not carry this additive field.
+    comparison_scope: ComparisonScope | None = None
+
+
+def _compare_scope(
+    report_a: ScenarioRunReport,
+    report_b: ScenarioRunReport,
+    result_ids_a: set[str],
+    result_ids_b: set[str],
+) -> ComparisonScope:
+    def side(report: ScenarioRunReport, result_ids: set[str]) -> RunSelectionScope:
+        selected = report.selected_case_ids
+        return RunSelectionScope(
+            case_scope=report.case_scope,
+            declared_case_count=report.declared_case_count,
+            selected_case_count=len(selected) if selected is not None else None,
+            case_result_count=len(result_ids),
+        )
+
+    a_ids = set(report_a.selected_case_ids) if report_a.selected_case_ids is not None else None
+    b_ids = set(report_b.selected_case_ids) if report_b.selected_case_ids is not None else None
+    selected_shared = len(a_ids & b_ids) if a_ids is not None and b_ids is not None else None
+    result_shared = len(result_ids_a & result_ids_b)
+    relation: SelectionRelation
+    if selected_shared is None:
+        relation = "unknown"
+    elif not a_ids or not b_ids:
+        relation = "empty"
+    elif selected_shared == 0:
+        relation = "disjoint"
+    elif a_ids == b_ids and report_a.case_scope == report_b.case_scope:
+        relation = "same_full_suite" if report_a.case_scope == "full" else "same_subset"
+    else:
+        relation = "overlap"
+
+    status: ScopeComparability
+    if result_shared == 0:
+        status = "not_comparable"
+    elif relation == "unknown":
+        status = "unknown_selection"
+    elif (relation in ("same_full_suite", "same_subset")
+          and result_ids_a == a_ids and result_ids_b == b_ids):
+        status = "comparable_case_scope"
+    else:
+        status = "shared_results_only"
+
+    return ComparisonScope(
+        selection_relation=relation,
+        status=status,
+        a=side(report_a, result_ids_a),
+        b=side(report_b, result_ids_b),
+        shared_selected_case_count=selected_shared,
+        shared_result_count=result_shared,
+    )
 
 
 class RegressionEngine:
@@ -154,11 +232,13 @@ class RegressionEngine:
             regressions=regressions,
             fixes=fixes,
             case_comparisons=comparisons,
+            comparison_scope=_compare_scope(report_a, report_b, set(results_a), set(results_b)),
         )
 
 
 __all__ = [
     "CaseComparison",
+    "ComparisonScope",
     "ComparisonStatus",
     "RegressionEngine",
     "RegressionReport",

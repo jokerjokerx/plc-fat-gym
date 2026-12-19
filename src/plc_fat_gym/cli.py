@@ -41,6 +41,7 @@ from .reports.evidence import (
     quality_status,
     utc_now_iso,
 )
+from .reports.junit_report import export_junit_report
 from .reports.json_report import (
     export_json_report,
     export_quality_json_report,
@@ -580,6 +581,7 @@ def run_command(
     html: bool = typer.Option(
         False, "--html", help="Export a self-contained HTML report to artifacts/<run_id>/report.html."
     ),
+    junit: bool = typer.Option(False, "--junit", help="Write a CI test report to artifacts/<run_id>/junit.xml."),
     as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON report."),
 ) -> None:
     """Run a full FAT scenario; exits 0 only when the outcome is ACCEPTED."""
@@ -589,6 +591,7 @@ def run_command(
     report: Optional[ScenarioRunReport] = None
     json_path: Optional[Path] = None
     html_path: Optional[Path] = None
+    junit_path: Optional[Path] = None
     try:
         with _make_engine(state) as engine:
             report = engine.run_scenario(
@@ -604,6 +607,8 @@ def run_command(
             json_path = export_json_report(
                 report, resolve_within_root(run_dir, "report.json"), traces, strict=True
             )
+            if junit:
+                junit_path = export_junit_report(report, run_dir)
             if html:
                 html_path = export_html_report(
                     report, resolve_within_root(run_dir, "report.html"), traces, strict=True
@@ -620,12 +625,16 @@ def run_command(
         "report_json_path": str(json_path) if json_path is not None else None,
         "report_html_path": str(html_path) if html_path is not None else None,
     }
+    if junit_path is not None:
+        payload["evidence"]["junit_xml_path"] = str(junit_path)
     if as_json:
         _emit_json(payload)
     else:
         typer.echo(format_console_report(report), nl=False)
         if json_path is not None:
             typer.echo(f"Evidence JSON: {json_path}")
+        if junit_path is not None:
+            typer.echo(f"JUnit report:  {junit_path}")
         if html_path is not None:
             typer.echo(f"HTML report:   {html_path}")
     raise typer.Exit(code=0 if report.outcome == AcceptanceOutcome.ACCEPTED else 1)
@@ -851,15 +860,16 @@ def compare_command(
 def report_command(
     ctx: typer.Context,
     run_id: str = typer.Argument(..., help="Managed run id created by `run`."),
-    format: str = typer.Option("both", "--format", help="Export format: html, json, or both."),
+    format: str = typer.Option("both", "--format", help="Export format: html, json, both (HTML + JSON), or junit."),
 ) -> None:
-    """Export a persisted run as HTML and/or deterministic JSON acceptance evidence."""
+    """Export a persisted run as HTML, JSON, or JUnit XML."""
 
-    if format not in ("html", "json", "both"):
-        _fail("--format must be one of: html, json, both", 2)
+    if format not in ("html", "json", "both", "junit"):
+        _fail("--format must be one of: html, json, both, junit", 2)
 
     state = _state(ctx)
     html_path: Optional[Path] = None
+    junit_path: Optional[Path] = None
     json_path: Optional[Path] = None
     run_dir: Optional[Path] = None
     try:
@@ -869,6 +879,8 @@ def report_command(
             if not run_dir.is_dir():
                 raise FileNotFoundError(f"run {run_id!r} not found under the artifacts root")
             traces = _load_traces(engine, report)
+            if format == "junit":
+                junit_path = export_junit_report(report, run_dir)
             if format in ("html", "both"):
                 html_path = export_html_report(
                     report, resolve_within_root(run_dir, "report.html"), traces, strict=True
@@ -881,6 +893,8 @@ def report_command(
         _fail(str(exc), 2)
 
     typer.echo(f"Run: {run_id}")
+    if junit_path is not None:
+        typer.echo(f"JUnit report: {junit_path}")
     if html_path is not None:
         typer.echo(f"HTML report: {html_path}")
     if json_path is not None:

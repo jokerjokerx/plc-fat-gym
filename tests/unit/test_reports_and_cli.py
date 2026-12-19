@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from typer.testing import CliRunner
 from plc_fat_gym.backends.base import Diagnostic, ScanTraceRow
 from plc_fat_gym.cli import app
 from plc_fat_gym.reports import (
+    ReportEvidenceError,
     CONSOLE_HEADER,
     DISCLAIMER,
     SCHEMA_VERSION,
@@ -28,6 +30,7 @@ from plc_fat_gym.reports import (
     format_console_report,
     trace_sha256,
 )
+from plc_fat_gym.reports.junit_report import export_junit_report
 from plc_fat_gym.verification import (
     AcceptanceOutcome,
     AssertionFailure,
@@ -957,3 +960,115 @@ def test_cli_error_paths_missing_and_unsafe_scenario_ids(tmp_path: Path) -> None
     assert missing_file.exit_code == 2
     assert "Error:" in missing_file.output
     assert "not found" in missing_file.output
+
+
+# =============================================================================
+# CI consumes one JUnit testcase per recorded case, not a synthetic pass/fail count.
+# =============================================================================
+
+
+def test_junit_preserves_case_verdicts_and_valid_xml(tmp_path: Path) -> None:
+    case_id = "bad<&>"
+    failure = _failure(case_id, variable='电机<&>', message="bad\x00text")
+    report = _make_acceptance_report(
+        outcome=AcceptanceOutcome.REJECTED,
+        results=[
+            _case_result("ok", Verdict.PASS),
+            _case_result(case_id, Verdict.FAIL, failures=[failure]),
+            _case_result("runtime", Verdict.ERROR, diagnostics=[Diagnostic(message="timeout")]),
+            _case_result("unknown", Verdict.UNSUPPORTED),
+            _case_result("no_assert", Verdict.INCONCLUSIVE),
+        ],
+    )
+    path = export_junit_report(report, tmp_path)
+    suite = ET.parse(path).getroot()
+    assert [suite.get(k) for k in ("tests", "failures", "errors", "skipped")] == ["5", "1", "1", "2"]
+    cases = {c.get("name"): c for c in suite.findall("testcase")}
+    assert len(cases["ok"]) == 0
+    detail = cases[case_id].findtext("failure")
+    assert "scan 2: 电机<&> expected True, got False" in detail and "bad\ufffdtext" in detail
+    assert cases["runtime"].findtext("error") == "timeout"
+    assert cases["unknown"].find("skipped").get("type") == "UNSUPPORTED"
+    assert cases["no_assert"].find("skipped").get("type") == "INCONCLUSIVE"
+
+
+@pytest.mark.parametrize("verdict", [Verdict.PASS, Verdict.INCONCLUSIVE, Verdict.UNSUPPORTED])
+def test_junit_nonaccepted_run_without_case_failure_cannot_appear_green(tmp_path: Path, verdict: Verdict) -> None:
+    report = _make_acceptance_report(
+        outcome=AcceptanceOutcome.ERROR if verdict == Verdict.PASS else AcceptanceOutcome(verdict.value),
+        results=[_case_result("case", verdict)],
+    )
+    suite = ET.parse(export_junit_report(report, tmp_path)).getroot()
+    assert suite.get("tests") == "2"
+    assert suite.get("errors") == "1"
+    assert suite.find("testcase[@name='acceptance_gate']/error").get("type") == report.outcome
+
+
+@pytest.mark.parametrize(
+    ("scenario", "source", "exit_code", "counts"),
+    [
+        ("conveyor_sorting_001", CONVEYOR_REFERENCE, 0, ("7", "0", "0")),
+        ("conveyor_sorting_001", CONVEYOR_DEFECT, 1, ("7", "2", "0")),
+        ("motor_start_stop_001", MOTOR_SYNTAX_ERROR, 1, ("1", "0", "1")),
+    ],
+)
+def test_cli_junit_run_and_reexport(tmp_path: Path, scenario, source, exit_code, counts) -> None:
+    args = _cli(tmp_path, "run", scenario, str(source), "--junit", "--json")
+    run = RUNNER.invoke(app, args)
+    assert run.exit_code == exit_code, run.output
+    payload = json.loads(run.stdout)
+    path = Path(payload["evidence"]["junit_xml_path"])
+    assert path == tmp_path / payload["run_id"] / "junit.xml"
+    original = path.read_bytes()
+    suite = ET.fromstring(original)
+    assert tuple(suite.get(k) for k in ("tests", "failures", "errors")) == counts
+    if source == CONVEYOR_DEFECT:
+        assert "scan 5: Conveyor expected False, got True" in suite.findtext(
+            "testcase[@name='tc05_sensor_fault_alarm']/failure"
+        )
+    if source == MOTOR_SYNTAX_ERROR:
+        assert suite.findtext("testcase[@name='acceptance_gate']/error")
+
+    path.unlink()
+    rerun = RUNNER.invoke(app, _cli(tmp_path, "report", payload["run_id"], "--format", "junit"))
+    assert rerun.exit_code == 0, rerun.output
+    assert path.read_bytes() == original
+
+    if source == CONVEYOR_REFERENCE:
+        path.unlink()
+        path.mkdir()
+        invalid = RUNNER.invoke(app, _cli(tmp_path, "report", payload["run_id"], "--format", "junit"))
+        assert invalid.exit_code == 2 and "not a regular file" in invalid.output
+        path.rmdir()
+        path.write_bytes(original)
+
+        # A CI shortcut must not make missing trace evidence look like a passed run.
+        next((path.parent / "traces").glob("*.jsonl")).unlink()
+        broken = RUNNER.invoke(app, _cli(tmp_path, "report", payload["run_id"], "--format", "junit"))
+        assert broken.exit_code == 2 and path.read_bytes() == original
+
+
+def test_junit_only_replaces_regular_output(tmp_path: Path) -> None:
+    report = _make_acceptance_report(results=[_case_result("ok", Verdict.PASS)])
+    target = tmp_path / "junit.xml"
+    target.mkdir()
+    with pytest.raises(ReportEvidenceError, match="not a regular file"):
+        export_junit_report(report, tmp_path)
+    assert target.is_dir()
+    target.rmdir()
+    target.write_text("older xml", encoding="utf-8")
+    assert export_junit_report(report, tmp_path) == target
+    assert ET.parse(target).getroot().get("tests") == "1"
+
+
+def test_junit_does_not_follow_output_link(tmp_path: Path) -> None:
+    placeholder = tmp_path / "placeholder.xml"
+    placeholder.write_bytes(b"fixture")
+    target = tmp_path / "junit.xml"
+    try:
+        target.symlink_to(placeholder)
+    except (OSError, NotImplementedError):
+        pytest.skip("file symlinks unavailable")
+    with pytest.raises(ReportEvidenceError, match="not a regular file"):
+        export_junit_report(_make_acceptance_report(), tmp_path)
+    assert target.is_symlink() and placeholder.read_bytes() == b"fixture"

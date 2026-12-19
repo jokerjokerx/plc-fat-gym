@@ -427,6 +427,7 @@ _ACCEPTANCE_TEMPLATE = _JINJA.from_string(
     <h1>验收证据报告<span class="sep">/</span>Acceptance Report</h1>
     <div class="hero-row">
       <span class="verdict-badge">{{ outcome }}</span>
+      <span class="hero-sub">{{ case_scope_summary }}</span>
       <span class="hero-sub"><span class="mono">{{ scenario_id }}</span> · {{ scenario_name }}</span>
     </div>
   </div>
@@ -901,6 +902,7 @@ def _build_acceptance_view(
         "css": Markup(_BASE_CSS),
         "title": f"PLC-FAT-Gym Acceptance Report · {report.scenario_id} · {outcome}",
         "outcome": outcome,
+        "case_scope_summary": report.case_scope_summary(),
         "outcome_class": outcome_class,
         "scenario_id": report.scenario_id,
         "scenario_name": report.scenario_name,

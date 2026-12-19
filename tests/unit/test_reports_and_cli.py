@@ -1072,3 +1072,35 @@ def test_junit_does_not_follow_output_link(tmp_path: Path) -> None:
     with pytest.raises(ReportEvidenceError, match="not a regular file"):
         export_junit_report(_make_acceptance_report(), tmp_path)
     assert target.is_symlink() and placeholder.read_bytes() == b"fixture"
+
+
+@pytest.mark.parametrize("metadata", [
+    {"declared_case_count": 2},
+    {"selected_case_ids": ["case"]},
+    {"declared_case_count": 1, "selected_case_ids": ["case", "different"]},
+    {"declared_case_count": 2, "selected_case_ids": ["case", "case"]},
+    {"declared_case_count": 2, "selected_case_ids": ["different"]},
+    {"declared_case_count": 2, "selected_case_ids": ["case", "missing_result"]},
+])
+def test_inconsistent_case_selection_is_not_emitted_as_evidence(metadata):
+    legacy = _make_acceptance_report(results=[_case_result("case", Verdict.PASS)]).model_dump()
+    with pytest.raises(ValueError, match="selection"):
+        ScenarioRunReport.model_validate({**legacy, **metadata})
+
+
+def test_full_selection_does_not_claim_all_cases_completed():
+    incomplete = _make_acceptance_report(
+        outcome=AcceptanceOutcome.ERROR, results=[_case_result("case", Verdict.ERROR)]
+    ).model_dump()
+    report = ScenarioRunReport.model_validate({
+        **incomplete, "declared_case_count": 2, "selected_case_ids": ["case", "not_run"]
+    })
+    assert report.case_scope == "full" and report.outcome == AcceptanceOutcome.ERROR
+    assert report.case_scope_summary() == "Full suite selected: 2/2; case results: 1"
+
+
+def test_new_accepted_snapshot_with_empty_selection_is_invalid_but_legacy_scope_is_unknown():
+    old = _make_acceptance_report(outcome=AcceptanceOutcome.ACCEPTED, results=[]).model_dump()
+    assert ScenarioRunReport.model_validate(old).case_scope == "unknown"
+    with pytest.raises(ValueError, match="accepted selection"):
+        ScenarioRunReport.model_validate({**old, "declared_case_count": 7, "selected_case_ids": []})

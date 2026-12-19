@@ -18,9 +18,9 @@ from __future__ import annotations
 
 import math
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 from ..backends.base import BackendExecutionResult, Diagnostic, ScanTraceRow
 from ..core.io_mapping import FLOAT_TYPES, IOMapper
@@ -108,6 +108,9 @@ class ScenarioRunReport(BaseModel):
     compilation_passed: bool
     compile_diagnostics: list[Diagnostic] = Field(default_factory=list)
     run_diagnostics: list[Diagnostic] = Field(default_factory=list)
+    # None on pre-scope evidence. Never infer historical scope from today's YAML.
+    declared_case_count: int | None = Field(default=None, ge=0, strict=True)
+    selected_case_ids: list[str] | None = None
     total_cases: int
     passed_cases: int
     failed_cases: int
@@ -121,6 +124,37 @@ class ScenarioRunReport(BaseModel):
     artifact_dir: str | None = None
     trace_path: str | None = None
     result_json_path: str | None = None
+
+    @model_validator(mode="after")
+    def _selection_consistent(self) -> Self:
+        ids, declared = self.selected_case_ids, self.declared_case_count
+        if ids is None and declared is None:
+            return self
+        if ids is None or declared is None or len(ids) > declared or len(set(ids)) != len(ids):
+            raise ValueError("inconsistent case-selection metadata")
+        results = [r.test_case_id for r in self.test_results]
+        if self.total_cases != len(results) or len(set(results)) != len(results):
+            raise ValueError("inconsistent recorded case results")
+        if not set(results).issubset(ids):
+            raise ValueError("a case result is outside the recorded selection")
+        if self.outcome == AcceptanceOutcome.ACCEPTED and (not ids or len(results) != len(ids)):
+            raise ValueError("accepted selection lacks a result for every selected case")
+        return self
+
+    @computed_field
+    @property
+    def case_scope(self) -> Literal["full", "subset", "unknown"]:
+        if self.selected_case_ids is None or self.declared_case_count is None:
+            return "unknown"
+        return "full" if len(self.selected_case_ids) == self.declared_case_count else "subset"
+
+    def case_scope_summary(self) -> str:
+        count = len(self.test_results)
+        if self.case_scope == "unknown":
+            return f"Scope unknown (not recorded); case results: {count}"
+        selected = len(self.selected_case_ids or [])
+        label = "Full suite selected" if self.case_scope == "full" else "Selected subset only"
+        return f"{label}: {selected}/{self.declared_case_count}; case results: {count}"
 
 
 class AssertionEngine:

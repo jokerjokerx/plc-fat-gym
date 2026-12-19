@@ -950,6 +950,7 @@ def report_command(
         _fail(str(exc), 2)
 
     typer.echo(f"Run: {run_id}")
+    typer.echo(f"Recorded outcome: {report.outcome.value} | {report.case_scope_summary()}")
     if junit_path is not None:
         typer.echo(f"JUnit report: {junit_path}")
     if html_path is not None:

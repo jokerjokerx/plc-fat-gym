@@ -275,6 +275,7 @@ cwd = "C:/path/to/plc-fat-gym"
 | `test_case_ids` | string[] \| null | `null` | 仅运行指定用例；未知 id 返回 `invalid_argument` |
 
 - 返回：`ok`（调用成功即 `true`）、`outcome`、`accepted`（仅 `ACCEPTED` 为 `true`）、`run_id`、`report`（完整 `ScenarioRunReport`）、`evidence`、`console_report`（终端验收报告文本）、`note`。
+- 运行快照中的 `case_scope` 为 `full` / `subset` / `unknown`；`declared_case_count` 与 `selected_case_ids` 来自运行当时的场景。旧快照两者为空，不能证明整套通过。`total_cases` 仍是有结果的用例数，不是场景中声明的数量。
 - `report` 关键字段：`run_id`、`created_at`、`scenario_id`、`scenario_name`、`scenario_sha256`、`program_id`、`program_sha256`、`backend_name`、`backend_version`、`scan_interval_ms`、`seed`、`compilation_passed`、`compile_diagnostics[]`、`total_cases`、`passed_cases`、`failed_cases`、`error_cases`、`unsupported_cases`、`inconclusive_cases`、`outcome`、`termination_reason`、`first_failure`（`test_case_id`、`scan`、`timestamp_ms`、`variable`、`expected`、`actual`、`var_type`、`tolerance`、`message`）、`test_results[]`（`test_case_id`、`name`、`name_en`、`category`、`requirement_ids`、`verdict`、`completed_scans`、`termination_reason`、`failures[]`、`first_failure`、`trace_path`、`trace_sha256`、`diagnostics[]`）、`artifact_dir`、`trace_path`、`result_json_path`。
 - `evidence` 字段：`artifact_dir`、`trace_path`、`result_json_path`、`report_html_path`、`report_json_path`（HTML/JSON 验收报告写入 `artifacts/<run_id>/`）。
 - 编译失败时也返回 `ok: true`、`outcome: "REJECTED"`、`termination_reason: "compile_failed"`、空 `test_results`，并仍导出证据报告。

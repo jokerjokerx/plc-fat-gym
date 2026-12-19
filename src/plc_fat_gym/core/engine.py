@@ -334,7 +334,7 @@ class AcceptanceEngine:
         test_case_ids: list[str] | None = None,
         save_artifacts: bool = True,
     ) -> ScenarioRunReport:
-        """Compile and execute ``source_code`` against every test case of a scenario."""
+        """Compile and execute ``source_code`` against the selected virtual scenario cases."""
 
         validate_source_size(source_code, self._limits)
         validate_safe_identifier(program_id, "program_id")
@@ -361,6 +361,19 @@ class AcceptanceEngine:
                 f"scan_interval_ms={default_interval} is not supported by scenario "
                 f"{spec.id!r}; supported scan intervals: {allowed_intervals}"
             )
+        all_cases = list(bundle.tests.test_cases)
+        if test_case_ids is not None:
+            known_ids = {case.id for case in all_cases}
+            unknown_ids = [cid for cid in test_case_ids if cid not in known_ids]
+            if unknown_ids:
+                raise ValueError(
+                    "unknown test_case_id(s): " + ", ".join(str(cid) for cid in unknown_ids)
+                )
+            requested = set(test_case_ids)
+            selected_cases = [case for case in all_cases if case.id in requested]
+        else:
+            selected_cases = all_cases
+
         program_sha256 = compute_sha256(source_code)
         run_id = _new_identifier(spec.id)
         created_at = _utc_now_iso()
@@ -421,6 +434,8 @@ class AcceptanceEngine:
                 seed=seed,
                 compilation_passed=False,
                 compile_diagnostics=compile_diagnostics,
+                declared_case_count=len(all_cases),
+                selected_case_ids=[case.id for case in selected_cases],
                 total_cases=0,
                 passed_cases=0,
                 failed_cases=0,
@@ -444,19 +459,6 @@ class AcceptanceEngine:
         assert compiled is not None
 
         # --------------------------------------------------------- test cases
-        all_cases = list(bundle.tests.test_cases)
-        if test_case_ids is not None:
-            known_ids = {case.id for case in all_cases}
-            unknown_ids = [cid for cid in test_case_ids if cid not in known_ids]
-            if unknown_ids:
-                raise ValueError(
-                    "unknown test_case_id(s): " + ", ".join(str(cid) for cid in unknown_ids)
-                )
-            requested = set(test_case_ids)
-            selected_cases = [case for case in all_cases if case.id in requested]
-        else:
-            selected_cases = all_cases
-
         recorder = TraceRecorder(max_trace_bytes=self._limits.max_trace_bytes)
         combined_rows: list[tuple[ScanTraceRow, str]] = []
         executed: list[tuple[Any, BackendExecutionResult, list[ScanTraceRow]]] = []
@@ -667,6 +669,8 @@ class AcceptanceEngine:
             compilation_passed=True,
             compile_diagnostics=compile_diagnostics,
             run_diagnostics=run_diagnostics,
+            declared_case_count=len(all_cases),
+            selected_case_ids=[case.id for case in selected_cases],
             total_cases=len(test_results),
             passed_cases=passed_cases,
             failed_cases=failed_cases,

@@ -137,6 +137,8 @@ class ScenarioRunReport(BaseModel):
             raise ValueError("inconsistent recorded case results")
         if not set(results).issubset(ids):
             raise ValueError("a case result is outside the recorded selection")
+        if self.outcome == AcceptanceOutcome.ACCEPTED and (not ids or len(results) != len(ids)):
+            raise ValueError("accepted selection lacks a result for every selected case")
         return self
 
     @computed_field

@@ -4,20 +4,25 @@ import json
 import os
 from importlib.metadata import version
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import sysconfig
+from tempfile import TemporaryDirectory
 
 import plc_fat_gym
+from plc_fat_gym import AcceptanceEngine
 from plc_fat_gym.scenarios import ScenarioLoader
 
 
-def cli(*args, env=None, expected=0):
+def cli(*args, env=None, expected=0, error_text=None):
     child = subprocess.run(
         [entrypoint, *args], capture_output=True, encoding="utf-8", env=env,
         stdin=subprocess.DEVNULL, timeout=45,
     )
     assert child.returncode == expected, f"installed CLI {args} exited {child.returncode}, expected {expected}"
+    if error_text is not None:
+        assert error_text in child.stderr, "installed CLI did not report the expected evidence error"
     return child.stdout
 
 
@@ -57,5 +62,39 @@ inventory = json.loads(cli("show", "conveyor_sorting_001", "--coverage", "--json
 assert inventory["kind"] == "static_output_assertions"
 alarm = next(row for row in inventory["outputs"] if row["output"] == "FaultAlarm")
 assert alarm["expected_bool_values"] == [False, True] and alarm["assertion_count"] >= 2
+
+# Create one real virtual archive with the installed package, then review it
+# without a discoverable compiler or the original scenario directory.
+with TemporaryDirectory(dir=Path.cwd(), prefix="archived-review-") as tmp:
+    work = Path(tmp)
+    archive = work / "archive"
+    case_id = "tc02_enable_single_count"
+    scenario = "auto_counter_004"
+    source = ScenarioLoader().load_scenario(scenario).reference_source
+    assert source is not None
+    with AcceptanceEngine(artifacts_dir=archive) as engine:
+        saved = engine.run_scenario(scenario, source, test_case_ids=[case_id])
+    assert saved.outcome.value == "ACCEPTED" and saved.passed_cases == 1
+
+    def snapshot(root):
+        return {p.relative_to(root): (p.read_bytes(), p.stat().st_mtime_ns)
+                for p in root.rglob("*") if p.is_file()}
+
+    def review_args(root):
+        return ("--artifacts-dir", root, "--scenarios-dir", work / "no-scenario",
+                "report", saved.run_id, "--format", "summary-json")
+
+    before = snapshot(archive)
+    summary = json.loads(cli(*review_args(archive), env=no_tools))
+    assert summary["recorded_outcome"] == "ACCEPTED" and summary["case_scope"] == "subset"
+    assert summary["selected_case_count"] == 1 and summary["trace_cases_verified"] == 1
+
+    incomplete = work / "incomplete-copy"
+    shutil.copytree(archive, incomplete)
+    (incomplete / saved.run_id / "traces" / f"{case_id}.jsonl").unlink()
+    incomplete_before = snapshot(incomplete)
+    assert cli(*review_args(incomplete), env=no_tools, expected=2, error_text="missing trace file") == ""
+    assert snapshot(archive) == before and snapshot(incomplete) == incomplete_before
+
 assert not Path("artifacts").exists()
-print("Installed wheel: 5 scenarios, 40 cases, 26 defect samples; doctor and runtime-free coverage verified.")
+print("Installed wheel: 5 scenarios, 40 cases, 26 defects; doctor, offline coverage and archive review verified.")

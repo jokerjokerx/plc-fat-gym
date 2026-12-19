@@ -1,7 +1,7 @@
 # PLC-FAT-Gym Architecture (V0.1.0, as-built)
 
-> **Status:** as-built architecture for release `0.1.0`. This document describes the
-> modules, data model, interfaces, and invariants that actually ship in this repository.
+> **Status:** as-built architecture of this source tree, with package metadata version
+> `0.1.0`. The version identifies a source baseline, not a published release.
 > It supersedes the earlier design baseline; where an older baseline, a design
 > note, or an inline comment disagrees with this file, this file and the runtime behaviour
 > win. **Virtual-only. Not a functional-safety certification tool.** See
@@ -64,7 +64,7 @@ scenarios/   5 built-in industrial scenarios (scenario.yaml, tests.yaml, referen
              defective_examples/manifest.yaml and defect sources)
 schemas/     3 exported JSON Schema files for the YAML formats
 docs/        architecture, scenario format, MCP tools, backend adapter, safety, research
-examples/    minimal closed-loop demo
+examples/    minimal virtual scan-trace demo
 tests/       unit, integration, and end-to-end suites
 ```
 
@@ -166,6 +166,8 @@ Bundled corpus: 5 scenarios, 40 acceptance test cases, 26 reviewed defect sample
    self-contained; they reference no scripts or external resources.
 7. Temporary session files and backend child processes are cleaned up on success,
    failure, timeout, and cancellation.
+
+**Replay is not strict archive review.** For case replay, the SDK and MCP can use the aggregate trace when the per-case file is unavailable. Strict summary and report export instead check the saved evidence together, so keep the original run directory and both recorded trace forms. No live backend or current scenario is needed to review a saved archive.
 
 ### Adapter contract
 
@@ -319,7 +321,7 @@ descriptions end with the abbreviated safety/certification boundary. See
   Ubuntu and Windows, with Python 3.12 and 3.13. It installs IronPLC v0.241.0 and verifies
   the downloaded asset (Linux SHA-256, Windows SHA-512 from the release `.sha256`
   asset), validates schemas/scenarios/corpus counts, runs the static boundary guard and
-  coverage-gated tests (`--cov-fail-under=80`), and runs the closed-loop demo. The
+  coverage-gated tests (`--cov-fail-under=80`), and runs the virtual scan-trace demo. The
   build-related smoke checks include building the wheel and confirming package data;
   Actions are referenced by tags with the residual reproducibility risk documented in
   SECURITY.md.

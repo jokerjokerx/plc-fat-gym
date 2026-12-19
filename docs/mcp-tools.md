@@ -316,6 +316,7 @@ cwd = "C:/path/to/plc-fat-gym"
 - 返回：`ok`、`run_id`、`test_case_id`、`start_scan`、`end_scan`、`max_rows`（生效值）、`max_rows_limit`（1000）、`max_rows_clamped`、`total_rows`（满足区间条件的总行数）、`returned_rows`、`truncated`、`rows[]`。
 - `rows[]` 每行：`scan`、`timestamp_ms`、`inputs`、`outputs`、`internals`。
 - 资源保护：单次响应最多 1000 行；`max_rows` 默认 200。
+- 指定用例回放时，逐用例轨迹缺失可尝试读取聚合 `trace.jsonl`。能返回回放行并不表示归档完整，也不能替代 `export_report` 或 CLI 只读摘要的严格校验。
 
 ### 7.11 `compare_runs`
 
@@ -332,6 +333,7 @@ cwd = "C:/path/to/plc-fat-gym"
 - 输入：`run_id: string`；`format: "html" | "json" | "both"`（默认 `"both"`）。
 - 返回：`ok`、`run_id`、`format`、`artifact_dir`、`html_path`（未导出则 `null`）、`json_path`（未导出则 `null`）。
 - 写入位置固定为 `artifacts/<run_id>/report.html` 与 `artifacts/<run_id>/report.json`（经由 `resolve_within_root` 校验，不可逃逸）。
+- 严格导出需完整的原始运行目录，含 `result.json` 以及已记录的聚合和逐用例轨迹；只保留可回放的聚合文件可能不够。需要在只读归档中审阅时，使用 [CLI 的 `summary-json`](../README.md#publish-acceptance-cases-to-a-ci-test-dashboard)，不写出或替换报告。
 - `report.json` 结构：`schema_version: "1.0"`、`kind: "acceptance_run"`、`generated_by`、`disclaimer`、`report`（完整 `ScenarioRunReport`）、`trace_summary[]`（`test_case_id`、`row_count`、`first_scan`、`last_scan`、`first_timestamp_ms`、`last_timestamp_ms`、`trace_sha256`）。确定性输出：`sort_keys=True, indent=2, ensure_ascii=False`，相同输入字节级一致。
 - `report.html`：单文件离线工业仪表盘风格；顶部结论横幅（`ACCEPTED` 绿 / `REJECTED` 红 / `ERROR` 橙 / `UNSUPPORTED` 紫 / `INCONCLUSIVE` 灰）、元数据卡片、编译诊断、首次失败高亮面板、用例明细表、逐扫描周期 `<details>` 时序轨迹（高亮失败扫描行）、页脚边界声明。Jinja2 `autoescape=True`，无 `<script>`、无外链、无 CDN。
 

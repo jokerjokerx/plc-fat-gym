@@ -140,6 +140,8 @@ Detection Rate = Detected_Valid_Non_Equivalent / Valid_Non_Equivalent
 - **[uv](https://docs.astral.sh/uv/)**：用于依赖同步与命令执行
 - **IronPLC v0.241.0** 二进制（必需 `ironplcc` 与 `ironplcmcp`；官方 Release 同时包含 `ironplcvm` 与 `ironplcvmd`）。适配层按 `PLC_FAT_GYM_IRONPLC_DIR` → `.tools/ironplc` → `PATH` 的顺序发现工具链。
 
+**先检查安装：** `uv run plc-fat-gym doctor` 会校验场景文件，并检查同一套可信本地安装中两项必需工具是否存在、是否有执行权限。加 `--json` 可用于 CI；退出码 0 表示这些检查符合已验证的 **0.241.0** 配置，不表示程序已通过验收。退出码 1 会给下一步建议，并区分缺少工具、版本探针失败或超时、版本不匹配以及场景目录为空或无效。可用 `PLC_FAT_GYM_IRONPLC_DIR` 指向可信安装目录；指定场景目录时，将 `--scenarios-dir DIR` 放在 `doctor` 前。自检只调用 `ironplcc version`（3 秒超时），不启动 MCP/VM、不编译程序、不安装软件、不连接设备。
+
 #### 安装 IronPLC v0.241.0
 
 **Linux x86_64（musl Release tar 包）：**

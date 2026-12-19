@@ -22,6 +22,7 @@ from rich.console import Console
 from rich.table import Table
 
 from . import __version__
+from .doctor import check_installation
 from .backends.base import ScanTraceRow
 from .core.engine import AcceptanceEngine
 from .core.session import (
@@ -429,6 +430,33 @@ def show_command(
 
 
 # --------------------------------------------------------------------------- backends
+
+
+@app.command("doctor")
+def doctor_command(
+    ctx: typer.Context,
+    as_json: bool = typer.Option(False, "--json", help="Emit a machine-readable installation check."),
+) -> None:
+    """Check the tested virtual toolchain and scenario files without running a program."""
+    result = check_installation(_state(ctx).scenarios_dir)
+    if as_json:
+        _emit_json(result)
+    else:
+        tool = result["ironplc"]
+        typer.echo(f"IronPLC: {tool['status']} (detected: {tool['detected_version'] or 'unknown'}; "
+                   f"tested: {tool['tested_version']})")
+        if tool["missing_required"]:
+            typer.echo("Required tools not found together: " + ", ".join(tool["missing_required"]))
+        if tool["not_executable"]:
+            typer.echo("Not executable: " + ", ".join(tool["not_executable"]))
+        if tool["status"] == "version_nonzero":
+            typer.echo(f"Version command exit code: {tool['probe_exit_code']}")
+        scenarios = result["scenarios"]
+        count = scenarios["validated"]
+        typer.echo(f"Scenarios: {scenarios['status']} (validated: {count if count is not None else 'unknown'})")
+        for action in result["next_steps"]:
+            typer.echo(f"Next: {action}")
+    raise typer.Exit(code=0 if result["ok"] else 1)
 
 
 @app.command("backends")

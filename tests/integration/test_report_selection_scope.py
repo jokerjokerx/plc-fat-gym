@@ -31,10 +31,21 @@ def offline_exports(tmp_path, run_id, monkeypatch):
     runner = CliRunner()
     args = ["--artifacts-dir", str(tmp_path), "--scenarios-dir", str(tmp_path / "absent"),
             "report", run_id, "--format"]
+    root = tmp_path / run_id
+    before = {p.relative_to(root) for p in root.rglob("*")}
+    reviewed = runner.invoke(app, [*args, "summary-json"])
+    assert reviewed.exit_code == 0 and reviewed.stderr == "", reviewed.output
+    assert {p.relative_to(root) for p in root.rglob("*")} == before
+    saved = json.loads((root / "result.json").read_text(encoding="utf-8"))
+    summary = json.loads(reviewed.stdout)
+    assert summary["recorded_outcome"] == saved["outcome"]
+    assert summary["case_scope"] == saved.get("case_scope", "unknown")
+    assert summary["trace_cases_verified"] == sum(
+        1 for c in saved["test_results"] if c["completed_scans"] > 0
+    )
     for fmt in ("both", "junit"):
         exported = runner.invoke(app, [*args, fmt])
         assert exported.exit_code == 0, exported.output
-    root = tmp_path / run_id
     return (json.loads((root / "report.json").read_text(encoding="utf-8")),
             (root / "report.html").read_text(encoding="utf-8"),
             ET.parse(root / "junit.xml").getroot(), exported.output)
@@ -89,3 +100,16 @@ def test_legacy_run_scope_remains_unknown_without_scenario_or_runtime(tmp_path, 
     assert payload["selected_case_ids"] is None and payload["declared_case_count"] is None
     assert "Scope unknown (not recorded)" in html and "Scope unknown" in xml.get("name")
     assert "Scope unknown" in console
+
+
+def test_summary_emits_no_partial_output_when_saved_trace_is_missing(tmp_path):
+    with AcceptanceEngine(artifacts_dir=tmp_path) as engine:
+        run = engine.run_scenario(SCENARIO, DEFECT, test_case_ids=[CASE])
+    root = tmp_path / run.run_id
+    (root / "traces" / f"{CASE}.jsonl").unlink()
+    before = {p.relative_to(root) for p in root.rglob("*")}
+    report = CliRunner().invoke(app, ["--artifacts-dir", str(tmp_path), "report", run.run_id,
+                                     "--format", "summary-json"])
+    assert report.exit_code == 2 and report.stdout == ""
+    assert "missing trace file" in report.stderr
+    assert {p.relative_to(root) for p in root.rglob("*")} == before

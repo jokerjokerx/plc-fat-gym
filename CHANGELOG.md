@@ -14,6 +14,7 @@ These are changes on `main` since the untagged 0.1.0 source baseline. Package me
 - Inspect gaps in a scenario before running it: `plc-fat-gym show SCENARIO --coverage` (add `--json` for tooling) lists which outputs have explicit assertions, which BOOLs are checked in only one state, and which cases have none. This reads the written expectations; it does not measure executed code, prove defect detection, or contact a PLC. Plain `show` is unchanged. ([#7](https://github.com/jokerjokerx/plc-fat-gym/pull/7))
 - Check an installation with `plc-fat-gym doctor` (or `doctor --json` for CI). It validates the scenario directory and probes the local compiler for the tested IronPLC version, 0.241.0. A passing check does not run a scenario or connect to hardware. ([#9](https://github.com/jokerjokerx/plc-fat-gym/pull/9))
 - Review what was **selected**, not just what passed: new JSON, HTML and JUnit reports distinguish a full scenario from a selected subset and show the number of case results. An `ACCEPTED` subset is not whole-scenario acceptance. Older reports still load with scope **unknown**; their original verdicts are not recalculated. ([#13](https://github.com/jokerjokerx/plc-fat-gym/pull/13))
+- Read an archived virtual run with `report RUN_ID --format summary-json` without creating or replacing files. The stdout summary preserves recorded scope and verdict, checks saved traces, and omits local paths and raw diagnostics.
 
 ### Documentation
 

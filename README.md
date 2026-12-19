@@ -291,6 +291,8 @@ Add `--junit` to a run, e.g. `uv run plc-fat-gym run conveyor_sorting_001 scenar
 
 `run` still returns 0 only for an accepted program. Unsupported and inconclusive cases appear as skipped with their original verdict. If the run was not accepted but has no case failure/error (for example, compilation failed before any cases ran), a synthetic `acceptance_gate` error keeps CI from displaying a false green. For an existing run, `uv run plc-fat-gym report <run_id> --format junit` verifies its saved evidence and exports the same XML without rerunning the program. Its exit code reports **export success**, not program acceptance. A failed re-export leaves an older XML untouched: only collect a historical XML if the re-export succeeded.
 
+To inspect a saved run in a **read-only archive**, use `plc-fat-gym --artifacts-dir ARCHIVE report RUN_ID --format summary-json`, where `ARCHIVE` is the directory that contains the original `RUN_ID` folder. It checks the saved trace files, prints one JSON object to stdout, and writes nothing. It does not need IronPLC or the original scenario. The summary omits original paths, diagnostics and trace values. Exit 0 means the summary was generated; read `recorded_outcome` and `case_scope` (including `unknown` on older records) separately. Failed reads or trace checks exit 2 and print no summary. `trace_cases_verified` counts checked case traces, not independently trusted or signed evidence.
+
 ### Docker (isolated, offline runtime)
 
 ```bash

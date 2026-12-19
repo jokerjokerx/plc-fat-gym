@@ -48,6 +48,7 @@ from .reports.json_report import (
     format_console_report,
 )
 from .scenarios import ScenarioValidationError
+from .scenarios.coverage import AssertionInventory, assertion_inventory
 from .verification.assertions import AcceptanceOutcome, ScenarioRunReport
 from .verification.regression import RegressionReport
 from .verification.test_quality import TestQualityReport
@@ -262,10 +263,35 @@ def scenarios_command(
 # --------------------------------------------------------------------------- show
 
 
+def _show_assertion_inventory(inventory: AssertionInventory, as_json: bool) -> None:
+    if as_json:
+        _emit_json(inventory)
+        return
+    typer.echo(
+        f"Static output assertions: {inventory['asserted_outputs']}/{inventory['declared_outputs']} "
+        "declared outputs referenced in expect (no program executed)."
+    )
+    table = Table(title="Explicit expected output values")
+    for column in ("Output", "IEC type", "Assertions", "Expected BOOL states", "Case IDs"):
+        table.add_column(column, overflow="fold")
+    for row in inventory["outputs"]:
+        states = row["expected_bool_values"]
+        table.add_row(
+            _clean(row["output"]), row["type"], str(row["assertion_count"]),
+            "n/a" if states is None else ", ".join(str(v).lower() for v in states) or "none",
+            ", ".join(_clean(case_id) for case_id in row["case_ids"]) or "none",
+        )
+    _console().print(table)
+    typer.echo("Unasserted outputs: " + (", ".join(map(_clean, inventory["unasserted_outputs"])) or "none"))
+    typer.echo("BOOL outputs checked in only one state: " + (", ".join(map(_clean, inventory["single_state_bool_outputs"])) or "none"))
+    typer.echo("Cases without assertions: " + (", ".join(map(_clean, inventory["cases_without_assertions"])) or "none"))
+
+
 @app.command("show")
 def show_command(
     ctx: typer.Context,
     scenario_id: str = typer.Argument(..., help="Managed scenario id."),
+    coverage: bool = typer.Option(False, "--coverage", help="Inspect explicit output assertions; do not execute a program."),
     as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON."),
 ) -> None:
     """Show one scenario's metadata, requirements, I/O schema and test cases."""
@@ -274,6 +300,9 @@ def show_command(
     try:
         with _make_engine(state) as engine:
             bundle = engine.get_scenario(scenario_id)
+            if coverage:
+                _show_assertion_inventory(assertion_inventory(bundle), as_json)
+                return
             io_schema = engine.get_io_schema(scenario_id)
     except _HANDLED_ERRORS as exc:
         _fail(str(exc), 2)

@@ -6,10 +6,19 @@ The format follows Keep a Changelog principles, and versions use semantic versio
 
 ## [Unreleased]
 
+These are changes on `main` since the untagged 0.1.0 source baseline. Package metadata still reads `0.1.0`; the entries below do not announce a new release.
+
 ### Added
 
 - Send virtual acceptance cases to a CI test dashboard with `plc-fat-gym run … --junit` or re-export a saved run with `plc-fat-gym report RUN_ID --format junit`. The original verdicts and exit codes stay unchanged. A run rejected before any case executes still reports a gate error, not a green empty suite. The default report remains HTML + JSON. ([#6](https://github.com/jokerjokerx/plc-fat-gym/pull/6))
 - Inspect gaps in a scenario before running it: `plc-fat-gym show SCENARIO --coverage` (add `--json` for tooling) lists which outputs have explicit assertions, which BOOLs are checked in only one state, and which cases have none. This reads the written expectations; it does not measure executed code, prove defect detection, or contact a PLC. Plain `show` is unchanged. ([#7](https://github.com/jokerjokerx/plc-fat-gym/pull/7))
+- Check an installation with `plc-fat-gym doctor` (or `doctor --json` for CI). It validates the scenario directory and probes the local compiler for the tested IronPLC version, 0.241.0. A passing check does not run a scenario or connect to hardware. ([#9](https://github.com/jokerjokerx/plc-fat-gym/pull/9))
+- Review what was **selected**, not just what passed: new JSON, HTML and JUnit reports distinguish a full scenario from a selected subset and show the number of case results. An `ACCEPTED` subset is not whole-scenario acceptance. Older reports still load with scope **unknown**; their original verdicts are not recalculated. ([#13](https://github.com/jokerjokerx/plc-fat-gym/pull/13))
+
+### Documentation
+
+- Follow the wheel-install quick start in English or Chinese with an explicit virtual environment on Linux or Windows; no shell activation is required. ([#12](https://github.com/jokerjokerx/plc-fat-gym/pull/12))
+- The README distinguishes offline PLC evidence from separate CAD and G-code checks; the three projects are not an integrated hardware-validation pipeline. ([#10](https://github.com/jokerjokerx/plc-fat-gym/pull/10))
 
 ### Security
 
@@ -28,6 +37,8 @@ The format follows Keep a Changelog principles, and versions use semantic versio
 ### Verification
 
 - At [#7](https://github.com/jokerjokerx/plc-fat-gym/pull/7), the Linux / Python 3.12 suite passed 221 tests with IronPLC 0.241.0 (83.93% Python line coverage). In the virtual conveyor demo, an independent JUnit reader saw 7 cases and 2 failures for the faulty program; the reference passed 7/7 ([#6](https://github.com/jokerjokerx/plc-fat-gym/pull/6)). These are software-only checks, not evidence of hardware performance or certification.
+- Windows and Ubuntu CI now launch the installed wheel's own CLI outside the checkout, verify packaged scenarios, and check that static assertion coverage works without IronPLC. ([#11](https://github.com/jokerjokerx/plc-fat-gym/pull/11))
+- At [#13](https://github.com/jokerjokerx/plc-fat-gym/pull/13), Ubuntu / Python 3.12 passed 246 tests with IronPLC 0.241.0 (84.25% Python line coverage). The same faulty conveyor program passed the one selected virtual case (1/1) but failed the full scenario (5/7 passed); the reporting change did not change that verdict or test a real machine.
 
 ## 0.1.0 source baseline (untagged)
 

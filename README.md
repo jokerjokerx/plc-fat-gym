@@ -373,6 +373,13 @@ Key boundaries (full normative text in [docs/safety-boundaries.md](docs/safety-b
 | [docs/mcp-tools.md](docs/mcp-tools.md) | All 13 MCP tools, inputs, outputs, error handling, limits, and client setup |
 | [docs/safety-boundaries.md](docs/safety-boundaries.md) | Normative pure-virtual red lines, untrusted-code isolation, and certification disclaimers |
 
+### Related checks outside the PLC
+
+PLC-FAT-Gym checks a program's behavior scan by scan. If your change is in a different file, use a separate tool:
+
+- [STEP-Diff](https://github.com/jokerjokerx/stepdiff) compares two STEP assemblies to locate changed parts and surface deviations.
+- [CNC-Gate](https://github.com/jokerjokerx/cnc-gate) checks a G-code file against a machine profile and reports diagnostics by line, without running a machine.
+
 ## Contributing, Security, and License
 
 Contributions of new industrial scenarios, human-reviewed defect samples, adapters, and documentation are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and report security issues privately as described in [SECURITY.md](SECURITY.md).

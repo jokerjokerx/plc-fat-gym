@@ -322,7 +322,7 @@ cwd = "C:/path/to/plc-fat-gym"
 - 返回：`ok`、`comparison`（`RegressionReport`）、`summary`（`scenario_id_a`、`scenario_id_b`、`outcome_a`、`outcome_b`、`passed_delta`、`regressions[]`、`fixes[]`）。
 - `comparison` 字段：`run_id_a`、`run_id_b`、`scenario_id_a`、`scenario_id_b`、`program_sha256_a`、`program_sha256_b`、`outcome_a`、`outcome_b`、`passed_delta`、`regressions[]`、`fixes[]`、`case_comparisons[]`（`test_case_id`、`verdict_a`、`verdict_b`、`status`、`trace_diff`）。
 - `status`：`regressed` / `fixed` / `unchanged_pass` / `unchanged_fail` / `changed` / `only_in_a` / `only_in_b`。
-- `trace_diff`（`identical`、`total_scans_a`、`total_scans_b`、`first_divergence`、`differences[]`）由两侧持久化轨迹逐扫描对比得出。
+- `trace_diff`（`identical`、`total_scans_a`、`total_scans_b`、`first_divergence`、`differences[]`）按记录顺序逐行比较两侧轨迹。即使 I/O 值相同，扫描号或虚拟时间戳不同也会报告 `section: "timeline"`，并在 `value_a`、`value_b` 中给出两侧值；这不改变用例本身的通过/失败判定。
 
 ### 7.12 `export_report`
 

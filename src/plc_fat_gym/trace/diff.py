@@ -16,7 +16,7 @@ class TraceDifference(BaseModel):
 
     scan: int
     timestamp_ms: int | None = None
-    section: Literal["inputs", "outputs", "length"]
+    section: Literal["timeline", "inputs", "outputs", "length"]
     variable: str
     value_a: Any = None
     value_b: Any = None
@@ -62,7 +62,7 @@ def diff_traces(
     output_types: dict[str, str] | None = None,
     abs_tol: float = 1e-4,
 ) -> TraceDiffResult:
-    """Compare two traces scan-by-scan over inputs, outputs and total length."""
+    """Compare rows in recorded order over timing, inputs, outputs and total length."""
 
     length_a = len(trace_a)
     length_b = len(trace_b)
@@ -74,6 +74,24 @@ def diff_traces(
         row_b = trace_b[index]
         scan = row_a.scan
         timestamp_ms = row_a.timestamp_ms
+
+        # Equal I/O samples at different virtual times are not the same trace.
+        for field, value_a, value_b in (
+            ("scan", scan, row_b.scan),
+            ("timestamp_ms", timestamp_ms, row_b.timestamp_ms),
+        ):
+            if value_a != value_b:
+                differences.append(
+                    TraceDifference(
+                        scan=scan,
+                        timestamp_ms=timestamp_ms,
+                        section="timeline",
+                        variable=field,
+                        value_a=value_a,
+                        value_b=value_b,
+                        message=_plain_message("timeline", field, value_a, value_b),
+                    )
+                )
 
         input_keys = sorted(set(row_a.inputs) | set(row_b.inputs))
         for variable in input_keys:
@@ -163,10 +181,11 @@ def diff_traces(
                 )
 
     if length_a != length_b:
+        first_extra = (trace_a if length_a > length_b else trace_b)[common]
         differences.append(
             TraceDifference(
-                scan=common,
-                timestamp_ms=None,
+                scan=first_extra.scan,
+                timestamp_ms=first_extra.timestamp_ms,
                 section="length",
                 variable="total_scans",
                 value_a=length_a,

@@ -4,6 +4,8 @@
 
 [English](README.md) · [系统架构](docs/architecture.md) · [场景格式](docs/scenario-format.md) · [MCP 工具](docs/mcp-tools.md) · [安全边界](docs/safety-boundaries.md)
 
+> **这个测试能看出什么？** 两份传送带程序都能编译。同样的虚拟输入下，缺陷版只通过 **5/7**：第 5 号扫描时，传送带本应停止，输出却仍为开启。参考版通过 **7/7**。[复现步骤](#快速上手) · [演示脚本](examples/minimal_fat_demo.py)
+
 [![CI](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)
@@ -129,8 +131,6 @@ Detection Rate = Detected_Valid_Non_Equivalent / Valid_Non_Equivalent
 | `multi_conveyor_005` | 多级传送带逆序启动与顺序延时停机控制 | `sequential_control` | intermediate | 8 | 5 |
 | `conveyor_sorting_001` | 自动化分拣传送带综合控制 | `sorting` | advanced | 7 | 6 |
 | **合计** | | | | **40** | **26** |
-
-`conveyor_sorting_001` 是旗舰闭环案例：缺陷候选程序 `missing_sensor_fault_handler.st` 仅通过 5/7 个用例（`REJECTED`），修复后的 `reference.st` 通过 7/7（`ACCEPTED`）。`tc05_sensor_fault_alarm` 与 `tc06_fault_recovery` 均在 scan 5 捕获该传感器故障。
 
 ## 快速上手
 

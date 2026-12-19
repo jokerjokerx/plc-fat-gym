@@ -117,7 +117,7 @@ Detection Rate = Detected_Valid_Non_Equivalent / Valid_Non_Equivalent
 
 观测优先于声明清单：编译失败一律记为 `compile_error`（不论声明类别）；`REJECTED` 一律记为已检出的 `valid_non_equivalent`（即使声明为 `equivalent_mutant` 或 `compile_error`）；`ACCEPTED` 且声明为 `equivalent_mutant` 的样本维持 `equivalent_mutant`（全部通过用例即等价证据）；其他 `ACCEPTED` 样本记为漏检的 `valid_non_equivalent`。逐样本条目包含 `observed_case_ids` 与 `declaration_matches_observation`。
 
-[复现虚拟计数器对照实验](docs/virtual-counter-evidence.md)：同一批 5 个已知合成缺陷，2 个常规用例检出 **2/5**，全套 9 个用例检出 **5/5**。这不是未知缺陷检出率或实机测试。
+[复现虚拟计数器对照实验](docs/virtual-counter-evidence.md)：同一批 5 个已知合成缺陷，2 个常规用例检出 **2/5**，5 个边界用例与全套 9 例均检出 **5/5**。文中列出实际虚拟测试量，不是未知缺陷检出率、实机测试或运行耗时。
 
 ## 已实现的工业案例库
 
@@ -291,7 +291,16 @@ uv run plc-fat-gym mcp-serve
 
 `run` 仍然只在验收通过时返回 0。不支持或无法判定的用例标为跳过，并保留原因；如果整次验收未通过但没有失败或出错的用例（如编译失败、用例还没开始），XML 会增加一条 `acceptance_gate` 错误，避免显示全绿。已有运行可用 `uv run plc-fat-gym report <run_id> --format junit`，校验原始证据后直接补导出，无需重跑。该命令返回 0 只表示**导出成功**，不表示程序通过验收。补导出失败不会删除旧 XML，因此只在补导出成功时收集历史运行的 XML。
 
-如果要在**只读归档**中查看已有运行，使用 `plc-fat-gym --artifacts-dir ARCHIVE report RUN_ID --format summary-json`。`ARCHIVE` 指包含原 `RUN_ID` 子目录的文件夹。它校验已保存的轨迹，仅输出一份 JSON 到标准输出，不写文件，也无需 IronPLC 或原始场景。摘要不含原路径、诊断或轨迹数值。退出码 0 只表示摘要生成成功，须单独查看 `recorded_outcome` 和 `case_scope`（旧记录可为 `unknown`）；读取或校验失败时退出 2，不输出摘要。`trace_cases_verified` 是校验通过的用例轨迹数量，不代表证据独立可信或有签名。
+如果要在**只读归档**中查看已有运行，按安装方式选一条命令：
+
+```bash
+# 在源码检出目录运行
+uv run plc-fat-gym --artifacts-dir "ARCHIVE" report RUN_ID --format summary-json
+# 在上面的 wheel 安装目录运行，不需要激活 .venv
+uv run --no-project --python .venv plc-fat-gym --artifacts-dir "ARCHIVE" report RUN_ID --format summary-json
+```
+
+`ARCHIVE` 指包含原 `RUN_ID` 子目录的文件夹。该命令校验已保存的轨迹，仅输出一份 JSON 到标准输出，不写文件，也无需 IronPLC 或原始场景。摘要不含原路径、诊断或轨迹数值。退出码 0 只表示摘要生成成功，须单独查看 `recorded_outcome` 和 `case_scope`（旧记录可为 `unknown`）；读取或校验失败时退出 2，不输出摘要。`trace_cases_verified` 是校验通过的用例轨迹数量，不代表证据独立可信或有签名。
 
 ### Docker（隔离离线运行）
 

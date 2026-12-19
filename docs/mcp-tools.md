@@ -325,6 +325,8 @@ cwd = "C:/path/to/plc-fat-gym"
 - `status`：`regressed` / `fixed` / `unchanged_pass` / `unchanged_fail` / `changed` / `only_in_a` / `only_in_b`。
 - `trace_diff`（`identical`、`total_scans_a`、`total_scans_b`、`first_divergence`、`differences[]`）按记录顺序逐行比较两侧轨迹。即使 I/O 值相同，扫描号或虚拟时间戳不同也会报告 `section: "timeline"`，并在 `value_a`、`value_b` 中给出两侧值；这不改变用例本身的通过/失败判定。
 
+- `comparison.comparison_scope` 区分当时选案与实际共同结果：`a` / `b` 各记录 `case_scope`、声明数/选中数/已记录结果数；`selection_relation` 是 `same_full_suite`、`same_subset`、`overlap`、`disjoint`、`empty` 或 `unknown`；`status` 是 `comparable_case_scope`、`shared_results_only`、`not_comparable` 或 `unknown_selection`。`shared_selected_case_count` 在旧证据未记录选案时为 `null`，`shared_result_count` 只计双方都记录了结果的用例。`ok: true` 表示生成了比较；零共同结果不是「零回归」保证。匹配只说明用例范围，没有判定输入、后端版本或证据来源等同。原有 `passed_delta` 仍是原始通过数之差。
+
 ### 7.12 `export_report`
 
 - 输入：`run_id: string`；`format: "html" | "json" | "both"`（默认 `"both"`）。

@@ -1072,3 +1072,16 @@ def test_junit_does_not_follow_output_link(tmp_path: Path) -> None:
     with pytest.raises(ReportEvidenceError, match="not a regular file"):
         export_junit_report(_make_acceptance_report(), tmp_path)
     assert target.is_symlink() and placeholder.read_bytes() == b"fixture"
+
+
+@pytest.mark.parametrize("metadata", [
+    {"declared_case_count": 2},
+    {"selected_case_ids": ["case"]},
+    {"declared_case_count": 1, "selected_case_ids": ["case", "different"]},
+    {"declared_case_count": 2, "selected_case_ids": ["case", "case"]},
+    {"declared_case_count": 2, "selected_case_ids": ["different"]},
+])
+def test_inconsistent_case_selection_is_not_emitted_as_evidence(metadata):
+    legacy = _make_acceptance_report(results=[_case_result("case", Verdict.PASS)]).model_dump()
+    with pytest.raises(ValueError, match="selection"):
+        ScenarioRunReport.model_validate({**legacy, **metadata})

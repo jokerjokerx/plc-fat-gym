@@ -283,6 +283,8 @@ This is a **static inventory**: an initial value, an input change or time passin
 
 Add `--junit` to a run, e.g. `uv run plc-fat-gym run conveyor_sorting_001 scenarios/conveyor_sorting_001/reference.st --junit`. Point your CI's JUnit importer at `artifacts/*/junit.xml` in a **fresh artifacts directory for each job**, and publish even if the run exits non-zero. Each assertion failure shows the scan, signal, expected and actual values. The XML is a summary; keep the original JSON and trace files as evidence.
 
+**Read the scope next to the outcome.** A virtual run limited through the MCP/API to one passing case can legitimately say `ACCEPTED` for that selection while the full scenario fails. New reports record the original scenario size, selected case IDs and full/subset scope. For example, “Selected subset only: 1/7; case results: 1” is not a full 7-case acceptance. Compilation can fail before any results exist. Older evidence without these fields is marked **scope unknown**, not reconstructed from today's scenario files.
+
 `run` still returns 0 only for an accepted program. Unsupported and inconclusive cases appear as skipped with their original verdict. If the run was not accepted but has no case failure/error (for example, compilation failed before any cases ran), a synthetic `acceptance_gate` error keeps CI from displaying a false green. For an existing run, `uv run plc-fat-gym report <run_id> --format junit` verifies its saved evidence and exports the same XML without rerunning the program. Its exit code reports **export success**, not program acceptance. A failed re-export leaves an older XML untouched: only collect a historical XML if the re-export succeeded.
 
 ### Docker (isolated, offline runtime)

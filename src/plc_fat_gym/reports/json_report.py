@@ -292,6 +292,7 @@ def format_console_report(report: ScenarioRunReport) -> str:
 
     lines.append(f"Passed:        {report.passed_cases}/{report.total_cases}")
     lines.append(f"Result:        {report.outcome.value}")
+    lines.append(f"Scope:         {report.case_scope_summary()}")
 
     failure = report.first_failure
     if failure is not None:

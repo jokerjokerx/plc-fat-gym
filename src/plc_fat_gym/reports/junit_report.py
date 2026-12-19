@@ -43,11 +43,15 @@ def _output_path(run_dir: Path) -> Path:
 def export_junit_report(report: ScenarioRunReport, run_dir: Path) -> Path:
     """Project case verdicts to JUnit without converting missing evidence into a pass."""
     output_path = _output_path(run_dir)
-    suite = ET.Element("testsuite", name=_text(report.scenario_id))
+    name = report.scenario_id
+    if report.case_scope != "full":
+        name += f" [{report.case_scope_summary()}]"
+    suite = ET.Element("testsuite", name=_text(name))
     properties = ET.SubElement(suite, "properties")
     for key, value in (
         ("run_id", report.run_id), ("program_id", report.program_id),
         ("outcome", report.outcome.value), ("disclaimer", DISCLAIMER_EN),
+        ("case_scope", report.case_scope), ("case_scope_summary", report.case_scope_summary()),
     ):
         ET.SubElement(properties, "property", name=key, value=_text(value))
 

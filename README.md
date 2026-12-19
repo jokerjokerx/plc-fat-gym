@@ -266,6 +266,12 @@ uv run plc-fat-gym mcp-serve
 
 Each persisted run is stored under `artifacts/<run_id>/` with `result.json`, combined `trace.jsonl`, and per-case `traces/<test_case_id>.jsonl` files. `run` prints a structured acceptance report; `quality` prints the strict-denominator test-quality report and writes an immutable snapshot under `artifacts/quality/<scenario_id>/runs/<quality_run_id>/quality_report.json` (plus `quality_report.html` with `--html`), along with the compatibility `quality_report.{json,html}` view under `artifacts/quality/<scenario_id>/`. `quality` exits 0 when the quality gate passes, 1 when it fails, and 2 on invalid input/evidence errors.
 
+### Review a suite before running a candidate
+
+`uv run plc-fat-gym show conveyor_sorting_001 --coverage` lists which declared outputs appear in `expect:`, how often, and in which cases. The bundled conveyor suite checks `FaultAlarm` 114 times across 7 cases and expects both `false` and `true`. Use `--json` to find unasserted outputs, BOOL outputs expected in just one state, or stimulus-only cases when reviewing your own suite.
+
+This is a **static inventory**: an initial value, an input change or time passing is not an assertion. A repeated expectation counts once per written check; one case is listed once per output. A one-state BOOL may be intentional. These counts do not measure code coverage or certify behavior. No virtual runtime is required; use `run` and `quality` to execute the program and assess defect detection.
+
 ### Publish acceptance cases to a CI test dashboard
 
 Add `--junit` to a run, e.g. `uv run plc-fat-gym run conveyor_sorting_001 scenarios/conveyor_sorting_001/reference.st --junit`. Point your CI's JUnit importer at `artifacts/*/junit.xml` in a **fresh artifacts directory for each job**, and publish even if the run exits non-zero. Each assertion failure shows the scan, signal, expected and actual values. The XML is a summary; keep the original JSON and trace files as evidence.

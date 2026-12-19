@@ -266,6 +266,12 @@ uv run plc-fat-gym mcp-serve
 
 持久化运行结果位于 `artifacts/<run_id>/`，包含 `result.json`、合并的 `trace.jsonl` 与逐用例 `traces/<test_case_id>.jsonl`。`run` 打印结构化验收报告；`quality` 打印严格分母的测试质量报告，并写入不可变快照 `artifacts/quality/<scenario_id>/runs/<quality_run_id>/quality_report.json`（带 `--html` 时另有 `quality_report.html`），同时在 `artifacts/quality/<scenario_id>/` 下保留兼容的 `quality_report.{json,html}` 视图。`quality` 在质量门禁通过时退出码为 0，失败为 1，输入/证据错误为 2。
 
+### 跑程序前，先看用例到底检查了什么
+
+`uv run plc-fat-gym show conveyor_sorting_001 --coverage` 按输出列出它出现在 `expect:` 中的次数和用例。内置传送带场景的 `FaultAlarm` 在 7 个用例中被明确检查 114 次，且期望值包含真、假两种状态。检查自己的场景时可加 `--json`，找出从未断言的输出、只检查过一种状态的 BOOL，以及只设置输入而没有断言的用例。
+
+这是**静态清单**：初始值、输入变化、经过一个扫描周期均不算断言；同一用例中重复写出的期望会分别计数，但用例 ID 不会重复。只检查某个 BOOL 状态也可能是有意设计。这不代表代码覆盖率或功能已通过验收，不需要安装虚拟运行时；验证行为、衡量测试能否发现缺陷仍要用 `run` 和 `quality`。
+
 ### 在 CI 测试面板中看验收结果
 
 运行时加 `--junit`，例如 `uv run plc-fat-gym run conveyor_sorting_001 scenarios/conveyor_sorting_001/reference.st --junit`。每次 CI 任务使用**新的产物目录**，让 JUnit 报告收集步骤读取 `artifacts/*/junit.xml`，并配置为验收未通过时也收集。点开失败用例即可看到扫描号、信号、期望值与实际值；XML 是摘要，原始 JSON 与轨迹仍需作为证据保留。

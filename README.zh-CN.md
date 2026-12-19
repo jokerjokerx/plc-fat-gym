@@ -117,6 +117,8 @@ Detection Rate = Detected_Valid_Non_Equivalent / Valid_Non_Equivalent
 
 观测优先于声明清单：编译失败一律记为 `compile_error`（不论声明类别）；`REJECTED` 一律记为已检出的 `valid_non_equivalent`（即使声明为 `equivalent_mutant` 或 `compile_error`）；`ACCEPTED` 且声明为 `equivalent_mutant` 的样本维持 `equivalent_mutant`（全部通过用例即等价证据）；其他 `ACCEPTED` 样本记为漏检的 `valid_non_equivalent`。逐样本条目包含 `observed_case_ids` 与 `declaration_matches_observation`。
 
+[复现虚拟计数器对照实验](docs/virtual-counter-evidence.md)：同一批 5 个已知合成缺陷，2 个常规用例检出 **2/5**，全套 9 个用例检出 **5/5**。这不是未知缺陷检出率或实机测试。
+
 ## 已实现的工业案例库
 
 5 个案例均声明 `simulation_only: true`，默认使用 `iec61131-3-ed2` 方言并在 IronPLC v0.241.0 上实测运行。

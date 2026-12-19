@@ -117,6 +117,8 @@ Detection Rate = Detected_Valid_Non_Equivalent / Valid_Non_Equivalent
 
 Observations outrank manifest declarations: a failed compilation is `compile_error` regardless of the declared category; a `REJECTED` outcome is a detected `valid_non_equivalent` sample even if it was declared `equivalent_mutant` or `compile_error`; an `ACCEPTED` declared `equivalent_mutant` stays `equivalent_mutant` (the passing cases are the equivalence evidence); other `ACCEPTED` samples are missed `valid_non_equivalent` defects. Per-sample items include `observed_case_ids` and `declaration_matches_observation`.
 
+[Reproduce the virtual counter comparison](docs/virtual-counter-evidence.md): the same five known defects were tested against two normal cases and all nine cases. The smaller suite detected **2/5**; the full suite detected **5/5**.
+
 ## Built-in Industrial Scenarios
 
 All five scenarios are simulation-only (`simulation_only: true`) and use the `iec61131-3-ed2` dialect on IronPLC v0.241.0.

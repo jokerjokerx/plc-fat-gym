@@ -4,6 +4,8 @@
 
 [简体中文](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Scenario Format](docs/scenario-format.md) · [MCP Tools](docs/mcp-tools.md) · [Safety Boundaries](docs/safety-boundaries.md)
 
+> **What a failed test looks like:** Two conveyor programs compile. With the same virtual inputs, the defective one passes **5/7**: at scan 5 the conveyor is still on when it should be off. The reference passes **7/7**. [Run the demo](#quick-start) · [See the script](examples/minimal_fat_demo.py)
+
 [![CI](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)
@@ -129,8 +131,6 @@ Scan-interval support is declared per scenario in `environment.supported_scan_in
 | `multi_conveyor_005` | Multi-Stage Conveyor Sequential Start/Stop | `sequential_control` | intermediate | 8 | 5 |
 | `conveyor_sorting_001` | Automated Conveyor Sorting Line Control | `sorting` | advanced | 7 | 6 |
 | **Total** | | | | **40** | **26** |
-
-`conveyor_sorting_001` is the flagship example: its defective candidate `missing_sensor_fault_handler.st` fails 2 of 7 cases (5/7 `REJECTED`), while `reference.st` passes 7/7 (`ACCEPTED`). Both `tc05_sensor_fault_alarm` and `tc06_fault_recovery` detect the same scan-5 sensor fault.
 
 ## Quick Start
 

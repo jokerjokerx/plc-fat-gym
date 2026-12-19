@@ -177,7 +177,7 @@ The Windows asset is an NSIS installer. Silent installation requires no administ
 
 ### Install from a built wheel
 
-From the checkout root, run the same commands in **Linux/macOS shell or Windows PowerShell**. Choose an unused sibling directory (`../plc-fat-wheel` below). No shell activation, administrator access or PATH edit is needed. If you already have the wheel, place it in a new folder outside the checkout, open a shell there and start at `uv venv`.
+From the checkout root, run the same commands in **Linux/macOS shell or Windows PowerShell**. Choose an unused sibling directory (`../plc-fat-wheel` below). No shell activation, administrator access or PATH edit is needed. If you already have the wheel, place it in a new folder outside the checkout, open a shell there and start at `uv venv`. The filename below is for version 0.1.0; substitute your wheel’s actual filename.
 
 ```text
 uv build --wheel --out-dir ../plc-fat-wheel
@@ -189,7 +189,7 @@ uv run --no-project --python .venv plc-fat-gym scenarios
 
 The last command should list five virtual scenarios, even without IronPLC. The first install normally downloads Python dependencies; an offline setup needs those dependencies in advance. For a toolchain check, replace `scenarios` with `doctor`. If you installed IronPLC under the checkout's `.tools`, keep `PLC_FAT_GYM_IRONPLC_DIR` set to the **absolute** installation directory in this shell. Return to the checkout root before running the source examples below.
 
-The wheel bundles the five scenarios, three JSON Schemas, and the documentation under `plc_fat_gym/_data/`, so an installation outside the source checkout still lists 5 scenarios / 40 test cases / 26 defect samples. IronPLC remains an external toolchain and is discovered as described above. The runtime dependency on the MCP Python SDK is `mcp>=2.0,<3` (locked to 2.3.0 in `uv.lock`); the server uses the v2 `MCPServer` API.
+The wheel bundles the five scenarios, three JSON Schemas, and the documentation under `plc_fat_gym/_data/`, so an installation outside the source checkout still lists 5 scenarios / 40 test cases / 26 defect samples. IronPLC remains an external toolchain and is discovered as described above. The runtime dependency on the MCP Python SDK is `mcp>=2.0,<3` (a standalone install may resolve newer compatible versions; the source checkout locks 2.3.0 in `uv.lock`); the server uses the v2 `MCPServer` API.
 
 ### Install and run the virtual scan-trace demo
 

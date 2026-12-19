@@ -229,10 +229,16 @@ jobs:
           uv venv --python "$base" "$root/work/.venv"
           UV_PROJECT_ENVIRONMENT="$root/work/.venv" uv sync --python "$base" \
             --frozen --offline --no-dev --no-install-project
-          cp dist/*.whl "$root/work/"
+          wheels=(dist/*.whl)
+          if [ "${#wheels[@]}" -ne 1 ] || [ ! -f "${wheels[0]}" ]; then
+            echo "Expected exactly one built wheel" >&2
+            exit 1
+          fi
+          wheel_name="$(basename "${wheels[0]}")"
+          cp "${wheels[0]}" "$root/work/"
           cd "$root/work"
           unset PYTHONPATH VIRTUAL_ENV
-          uv pip install --offline --no-deps --python .venv ./plc_fat_gym-0.1.0-py3-none-any.whl
+          uv pip install --offline --no-deps --python .venv "./$wheel_name"
           "$py" -I - "$repo" < "$repo/.github/scripts/check_installed_wheel.py"
 
       - name: End-to-end closed-loop demo

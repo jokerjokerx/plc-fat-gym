@@ -177,7 +177,7 @@ Windows 资产是 NSIS 安装器，静默安装无需管理员权限；不要不
 
 ### 从构建好的 wheel 安装
 
-从源码仓库根目录开始，以下命令可直接用于 **Linux/macOS 终端或 Windows PowerShell**。选一个尚未使用的同级目录（示例为 `../plc-fat-wheel`），不需激活环境、管理员权限或改 PATH。如果已经有 wheel，把它放到源码仓库以外的新目录，在该目录打开终端，从 `uv venv` 这一行开始。
+从源码仓库根目录开始，以下命令可直接用于 **Linux/macOS 终端或 Windows PowerShell**。选一个尚未使用的同级目录（示例为 `../plc-fat-wheel`），不需激活环境、管理员权限或改 PATH。如果已经有 wheel，把它放到源码仓库以外的新目录，在该目录打开终端，从 `uv venv` 这一行开始。下方文件名对应 0.1.0，请按实际 wheel 文件名替换。
 
 ```text
 uv build --wheel --out-dir ../plc-fat-wheel
@@ -189,7 +189,7 @@ uv run --no-project --python .venv plc-fat-gym scenarios
 
 最后一条命令应列出 5 个虚拟场景，无需安装 IronPLC。首次安装通常需要下载 Python 依赖，离线安装须事先备好依赖。把 `scenarios` 换成 `doctor` 可检查工具链。如果之前将 IronPLC 装在源码目录的 `.tools` 中，请在同一终端将 `PLC_FAT_GYM_IRONPLC_DIR` 指向其**绝对安装目录**。执行下方源码示例前，请先回到仓库根目录。
 
-wheel 将 5 个场景、3 个 JSON Schema 与文档打包到 `plc_fat_gym/_data/`，因此在源码 checkout 之外安装后仍可列出 5 个场景 / 40 个用例 / 26 个缺陷样本。IronPLC 仍是外部工具链，按上文顺序发现。运行期 MCP Python SDK 依赖为 `mcp>=2.0,<3`（`uv.lock` 锁定 2.3.0）；服务端使用 v2 的 `MCPServer` API。
+wheel 将 5 个场景、3 个 JSON Schema 与文档打包到 `plc_fat_gym/_data/`，因此在源码 checkout 之外安装后仍可列出 5 个场景 / 40 个用例 / 26 个缺陷样本。IronPLC 仍是外部工具链，按上文顺序发现。运行期 MCP Python SDK 依赖为 `mcp>=2.0,<3`（独立安装 wheel 可解析到更新的兼容版本；源码仓库的 `uv.lock` 锁定 2.3.0）；服务端使用 v2 的 `MCPServer` API。
 
 ### 运行虚拟逐扫描轨迹演示
 

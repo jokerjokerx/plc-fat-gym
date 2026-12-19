@@ -270,7 +270,7 @@ Each persisted run is stored under `artifacts/<run_id>/` with `result.json`, com
 
 Add `--junit` to a run, e.g. `uv run plc-fat-gym run conveyor_sorting_001 scenarios/conveyor_sorting_001/reference.st --junit`. Point your CI's JUnit importer at `artifacts/*/junit.xml` in a **fresh artifacts directory for each job**, and publish even if the run exits non-zero. Each assertion failure shows the scan, signal, expected and actual values. The XML is a summary; keep the original JSON and trace files as evidence.
 
-`run` still returns 0 only for an accepted program. Unsupported and inconclusive cases appear as skipped with their original verdict. If the run was not accepted but has no case failure/error (for example, compilation failed before any cases ran), a synthetic `acceptance_gate` error keeps CI from displaying a false green. For an existing run, `uv run plc-fat-gym report <run_id> --format junit` verifies its saved evidence and exports the same XML without rerunning the program. Its exit code reports **export success**, not program acceptance.
+`run` still returns 0 only for an accepted program. Unsupported and inconclusive cases appear as skipped with their original verdict. If the run was not accepted but has no case failure/error (for example, compilation failed before any cases ran), a synthetic `acceptance_gate` error keeps CI from displaying a false green. For an existing run, `uv run plc-fat-gym report <run_id> --format junit` verifies its saved evidence and exports the same XML without rerunning the program. Its exit code reports **export success**, not program acceptance. A failed re-export leaves an older XML untouched: only collect a historical XML if the re-export succeeded.
 
 ### Docker (isolated, offline runtime)
 

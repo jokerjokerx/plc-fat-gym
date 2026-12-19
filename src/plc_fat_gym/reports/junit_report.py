@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import re
+import stat
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from ..backends.base import Diagnostic
 from ..verification.assertions import AcceptanceOutcome, ScenarioRunReport, Verdict
-from .evidence import atomic_write_bytes
+from .evidence import ReportEvidenceError, atomic_write_bytes
 from .json_report import DISCLAIMER_EN
 
 # ElementTree escapes markup but does not replace characters forbidden by XML 1.0.
@@ -23,8 +24,25 @@ def _diagnostics(items: list[Diagnostic]) -> list[str]:
     return [f"{d.code}: {d.message}" if d.code else d.message for d in items]
 
 
-def export_junit_report(report: ScenarioRunReport, output_path: Path) -> Path:
+def _output_path(run_dir: Path) -> Path:
+    # The CLI has already resolved the managed run directory. Preserve the literal
+    # final component for lstat and atomic replacement; never resolve it as a link.
+    path = run_dir / "junit.xml"
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return path
+    except OSError as exc:
+        raise ReportEvidenceError(f"cannot inspect JUnit output: {path}") from exc
+    if (not stat.S_ISREG(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ReportEvidenceError(f"JUnit output is not a regular file: {path}")
+    return path
+
+
+def export_junit_report(report: ScenarioRunReport, run_dir: Path) -> Path:
     """Project case verdicts to JUnit without converting missing evidence into a pass."""
+    output_path = _output_path(run_dir)
     suite = ET.Element("testsuite", name=_text(report.scenario_id))
     properties = ET.SubElement(suite, "properties")
     for key, value in (

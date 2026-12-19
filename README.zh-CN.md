@@ -270,7 +270,7 @@ uv run plc-fat-gym mcp-serve
 
 运行时加 `--junit`，例如 `uv run plc-fat-gym run conveyor_sorting_001 scenarios/conveyor_sorting_001/reference.st --junit`。每次 CI 任务使用**新的产物目录**，让 JUnit 报告收集步骤读取 `artifacts/*/junit.xml`，并配置为验收未通过时也收集。点开失败用例即可看到扫描号、信号、期望值与实际值；XML 是摘要，原始 JSON 与轨迹仍需作为证据保留。
 
-`run` 仍然只在验收通过时返回 0。不支持或无法判定的用例标为跳过，并保留原因；如果整次验收未通过但没有失败或出错的用例（如编译失败、用例还没开始），XML 会增加一条 `acceptance_gate` 错误，避免显示全绿。已有运行可用 `uv run plc-fat-gym report <run_id> --format junit`，校验原始证据后直接补导出，无需重跑。该命令返回 0 只表示**导出成功**，不表示程序通过验收。
+`run` 仍然只在验收通过时返回 0。不支持或无法判定的用例标为跳过，并保留原因；如果整次验收未通过但没有失败或出错的用例（如编译失败、用例还没开始），XML 会增加一条 `acceptance_gate` 错误，避免显示全绿。已有运行可用 `uv run plc-fat-gym report <run_id> --format junit`，校验原始证据后直接补导出，无需重跑。该命令返回 0 只表示**导出成功**，不表示程序通过验收。补导出失败不会删除旧 XML，因此只在补导出成功时收集历史运行的 XML。
 
 ### Docker（隔离离线运行）
 

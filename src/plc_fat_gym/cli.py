@@ -608,7 +608,7 @@ def run_command(
                 report, resolve_within_root(run_dir, "report.json"), traces, strict=True
             )
             if junit:
-                junit_path = export_junit_report(report, resolve_within_root(run_dir, "junit.xml"))
+                junit_path = export_junit_report(report, run_dir)
             if html:
                 html_path = export_html_report(
                     report, resolve_within_root(run_dir, "report.html"), traces, strict=True
@@ -880,7 +880,7 @@ def report_command(
                 raise FileNotFoundError(f"run {run_id!r} not found under the artifacts root")
             traces = _load_traces(engine, report)
             if format == "junit":
-                junit_path = export_junit_report(report, resolve_within_root(run_dir, "junit.xml"))
+                junit_path = export_junit_report(report, run_dir)
             if format in ("html", "both"):
                 html_path = export_html_report(
                     report, resolve_within_root(run_dir, "report.html"), traces, strict=True

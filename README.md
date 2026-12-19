@@ -149,14 +149,16 @@ Scan-interval support is declared per scenario in `environment.supported_scan_in
 **Linux x86_64 (musl release tarball):**
 
 ```bash
-mkdir -p .tools/ironplc
-curl -fsSL -o /tmp/ironplcc-x86_64-linux-musl.tar.gz \
-  https://github.com/ironplc/ironplc/releases/download/v0.241.0/ironplcc-x86_64-linux-musl.tar.gz
-echo "7339d862d137def67c401647236cd4417557ee8c19f0891f5ce7faaab33c6449  /tmp/ironplcc-x86_64-linux-musl.tar.gz" | sha256sum -c -
-tar -xzf /tmp/ironplcc-x86_64-linux-musl.tar.gz -C .tools/ironplc
-chmod +x .tools/ironplc/ironplcc .tools/ironplc/ironplcvm .tools/ironplc/ironplcmcp .tools/ironplc/ironplcvmd
-export PLC_FAT_GYM_IRONPLC_DIR="$PWD/.tools/ironplc"
+mkdir -p .tools/ironplc &&
+  curl -fsSL -o /tmp/ironplcc-x86_64-linux-musl.tar.gz \
+    https://github.com/ironplc/ironplc/releases/download/v0.241.0/ironplcc-x86_64-linux-musl.tar.gz &&
+  echo "7339d862d137def67c401647236cd4417557ee8c19f0891f5ce7faaab33c6449  /tmp/ironplcc-x86_64-linux-musl.tar.gz" | sha256sum -c - &&
+  tar -xzf /tmp/ironplcc-x86_64-linux-musl.tar.gz -C .tools/ironplc &&
+  chmod +x .tools/ironplc/ironplcc .tools/ironplc/ironplcvm .tools/ironplc/ironplcmcp .tools/ironplc/ironplcvmd &&
+  export PLC_FAT_GYM_IRONPLC_DIR="$PWD/.tools/ironplc"
 ```
+
+Paste the block as written so extraction runs only after download and checksum verification succeed.
 
 **macOS:** download the matching `ironplcc-x86_64-macos.tar.gz` or `ironplcc-aarch64-macos.tar.gz` asset from the same `v0.241.0` release, extract it into `.tools/ironplc`, make the binaries executable, and export `PLC_FAT_GYM_IRONPLC_DIR="$PWD/.tools/ironplc"`.
 
@@ -283,7 +285,7 @@ This is a **static inventory**: an initial value, an input change or time passin
 
 ### Publish acceptance cases to a CI test dashboard
 
-Add `--junit` to a run, e.g. `uv run plc-fat-gym run conveyor_sorting_001 scenarios/conveyor_sorting_001/reference.st --junit`. Point your CI's JUnit importer at `artifacts/*/junit.xml` in a **fresh artifacts directory for each job**, and publish even if the run exits non-zero. Each assertion failure shows the scan, signal, expected and actual values. The XML is a summary; keep the original JSON and trace files as evidence.
+Add `--junit` to a run, e.g. `uv run plc-fat-gym run conveyor_sorting_001 scenarios/conveyor_sorting_001/reference.st --junit`. Point your CI's JUnit importer at `artifacts/*/junit.xml` in a **fresh artifacts directory for each job**, and publish even if the run exits non-zero. Each assertion failure shows the scan, signal, expected and actual values. The XML is a summary; keep the original JSON and trace files as evidence. Raw JSON can include absolute local artifact paths. Before sharing it, review and redact a separate copy; keep the originals intact.
 
 **Read the scope next to the outcome.** A virtual run limited through the MCP/API to one passing case can legitimately say `ACCEPTED` for that selection while the full scenario fails. New reports record the original scenario size, selected case IDs and full/subset scope. For example, “Selected subset only: 1/7; case results: 1” is not a full 7-case acceptance. Compilation can fail before any results exist. Older evidence without these fields is marked **scope unknown**, not reconstructed from today's scenario files.
 

@@ -11,7 +11,7 @@
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)
 ![IronPLC v0.241.0](https://img.shields.io/badge/IronPLC-v0.241.0-6f42c1.svg)
 ![Scenario schema v1.0](https://img.shields.io/badge/scenario%20schema-v1.0-blue.svg)
-![Version v0.1.0](https://img.shields.io/badge/version-v0.1.0-orange.svg)
+![源码基线 0.1.0](https://img.shields.io/badge/source_baseline-0.1.0-orange.svg)
 
 > **纯虚拟环境；不是功能安全认证工具。**
 > PLC-FAT-Gym 仅在隔离的虚拟软件 PLC 后端中执行候选 IEC 61131-3 Structured Text 程序。本工具不具备 IEC 61508、IEC 62061、ISO 13849 或任何其他工业功能安全标准的认证、评估或合格评定，不可替代硬件在环（HIL）测试、认证安全 PLC 或真实现场 FAT/SAT。详见[安全与认证边界](#安全与认证边界)。
@@ -303,6 +303,8 @@ uv run --no-project --python .venv plc-fat-gym --artifacts-dir "ARCHIVE" report 
 ```
 
 `ARCHIVE` 指包含原 `RUN_ID` 子目录的文件夹。该命令校验已保存的轨迹，仅输出一份 JSON 到标准输出，不写文件，也无需 IronPLC 或原始场景。摘要不含原路径、诊断或轨迹数值。退出码 0 只表示摘要生成成功，须单独查看 `recorded_outcome` 和 `case_scope`（旧记录可为 `unknown`）；读取或校验失败时退出 2，不输出摘要。`trace_cases_verified` 是校验通过的用例轨迹数量，不代表证据独立可信或有签名。
+
+**严格审阅时复制完整的原 `RUN_ID/` 目录。** 保留 `result.json`，以及原来保存的聚合 `trace.jsonl` 和 `traces/` 下的逐用例轨迹。如果只剩聚合轨迹，带用例 ID 的 `AcceptanceEngine.get_trace()` 仍可回放可读的行，但不表示该归档通过严格摘要或导出校验。
 
 ### Docker（隔离离线运行）
 

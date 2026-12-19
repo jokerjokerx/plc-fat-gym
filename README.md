@@ -11,7 +11,7 @@
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)
 ![IronPLC v0.241.0](https://img.shields.io/badge/IronPLC-v0.241.0-6f42c1.svg)
 ![Scenario schema v1.0](https://img.shields.io/badge/scenario%20schema-v1.0-blue.svg)
-![Version v0.1.0](https://img.shields.io/badge/version-v0.1.0-orange.svg)
+![Source baseline 0.1.0](https://img.shields.io/badge/source_baseline-0.1.0-orange.svg)
 
 > **Virtual-only. Not a functional-safety certification tool.**
 > PLC-FAT-Gym executes candidate IEC 61131-3 Structured Text programs only inside isolated virtual software PLC backends. It is not certified or assessed under IEC 61508, IEC 62061, ISO 13849, or any other functional-safety standard, and it is not a substitute for hardware-in-the-loop (HIL) testing, certified safety PLCs, or on-site FAT/SAT. See [Safety & Certification Boundary](#safety--certification-boundary).
@@ -303,6 +303,8 @@ uv run --no-project --python .venv plc-fat-gym --artifacts-dir "ARCHIVE" report 
 ```
 
 `ARCHIVE` is the directory that contains the original `RUN_ID` folder. This command checks the saved trace files, prints one JSON object to stdout, and writes nothing. It does not need IronPLC or the original scenario. The summary omits original paths, diagnostics and trace values. Exit 0 means the summary was generated; read `recorded_outcome` and `case_scope` (including `unknown` on older records) separately. Failed reads or trace checks exit 2 and print no summary. `trace_cases_verified` counts checked case traces, not independently trusted or signed evidence.
+
+**Copy the full original `RUN_ID/` directory** for strict review. Keep `result.json` and, when present, the aggregate `trace.jsonl` plus the recorded per-case files in `traces/`. If only the aggregate remains, `AcceptanceEngine.get_trace()` with a case ID can still replay available rows, but that does not mean the archive passes the strict summary or export checks.
 
 ### Docker (isolated, offline runtime)
 

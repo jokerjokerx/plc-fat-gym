@@ -149,14 +149,16 @@ Detection Rate = Detected_Valid_Non_Equivalent / Valid_Non_Equivalent
 **Linux x86_64（musl Release tar 包）：**
 
 ```bash
-mkdir -p .tools/ironplc
-curl -fsSL -o /tmp/ironplcc-x86_64-linux-musl.tar.gz \
-  https://github.com/ironplc/ironplc/releases/download/v0.241.0/ironplcc-x86_64-linux-musl.tar.gz
-echo "7339d862d137def67c401647236cd4417557ee8c19f0891f5ce7faaab33c6449  /tmp/ironplcc-x86_64-linux-musl.tar.gz" | sha256sum -c -
-tar -xzf /tmp/ironplcc-x86_64-linux-musl.tar.gz -C .tools/ironplc
-chmod +x .tools/ironplc/ironplcc .tools/ironplc/ironplcvm .tools/ironplc/ironplcmcp .tools/ironplc/ironplcvmd
-export PLC_FAT_GYM_IRONPLC_DIR="$PWD/.tools/ironplc"
+mkdir -p .tools/ironplc &&
+  curl -fsSL -o /tmp/ironplcc-x86_64-linux-musl.tar.gz \
+    https://github.com/ironplc/ironplc/releases/download/v0.241.0/ironplcc-x86_64-linux-musl.tar.gz &&
+  echo "7339d862d137def67c401647236cd4417557ee8c19f0891f5ce7faaab33c6449  /tmp/ironplcc-x86_64-linux-musl.tar.gz" | sha256sum -c - &&
+  tar -xzf /tmp/ironplcc-x86_64-linux-musl.tar.gz -C .tools/ironplc &&
+  chmod +x .tools/ironplc/ironplcc .tools/ironplc/ironplcvm .tools/ironplc/ironplcmcp .tools/ironplc/ironplcvmd &&
+  export PLC_FAT_GYM_IRONPLC_DIR="$PWD/.tools/ironplc"
 ```
+
+请整段粘贴执行；只有下载和校验都成功才会解压。
 
 **macOS：** 从同一 `v0.241.0` Release 下载与架构匹配的 `ironplcc-x86_64-macos.tar.gz` 或 `ironplcc-aarch64-macos.tar.gz`，解压到 `.tools/ironplc`，赋予可执行权限，并设置 `export PLC_FAT_GYM_IRONPLC_DIR="$PWD/.tools/ironplc"`。
 
@@ -283,7 +285,7 @@ uv run plc-fat-gym mcp-serve
 
 ### 在 CI 测试面板中看验收结果
 
-运行时加 `--junit`，例如 `uv run plc-fat-gym run conveyor_sorting_001 scenarios/conveyor_sorting_001/reference.st --junit`。每次 CI 任务使用**新的产物目录**，让 JUnit 报告收集步骤读取 `artifacts/*/junit.xml`，并配置为验收未通过时也收集。点开失败用例即可看到扫描号、信号、期望值与实际值；XML 是摘要，原始 JSON 与轨迹仍需作为证据保留。
+运行时加 `--junit`，例如 `uv run plc-fat-gym run conveyor_sorting_001 scenarios/conveyor_sorting_001/reference.st --junit`。每次 CI 任务使用**新的产物目录**，让 JUnit 报告收集步骤读取 `artifacts/*/junit.xml`，并配置为验收未通过时也收集。点开失败用例即可看到扫描号、信号、期望值与实际值；XML 是摘要，原始 JSON 与轨迹仍需作为证据保留。 原始 JSON 可能包含本机产物的绝对路径；对外分享前请另存副本并检查、脱敏，不要改原始证据。
 
 **看判定时也要看范围。** 通过 MCP/API 只选一个用例时，`ACCEPTED` 只表示被选的用例通过，同一程序跑完整个场景仍可能失败。新报告记录运行当时的场景用例总数、已选 ID 和整套/子集范围。例如 “Selected subset only: 1/7; case results: 1” 仅代表 7 项里选 1 项并生成了 1 份用例结果。编译失败也可能一份用例结果都没有。旧报告没有记录范围时标为**范围未知**，不会按今天的场景文件倒推。
 

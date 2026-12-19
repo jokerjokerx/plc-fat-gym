@@ -291,6 +291,8 @@ uv run plc-fat-gym mcp-serve
 
 `run` 仍然只在验收通过时返回 0。不支持或无法判定的用例标为跳过，并保留原因；如果整次验收未通过但没有失败或出错的用例（如编译失败、用例还没开始），XML 会增加一条 `acceptance_gate` 错误，避免显示全绿。已有运行可用 `uv run plc-fat-gym report <run_id> --format junit`，校验原始证据后直接补导出，无需重跑。该命令返回 0 只表示**导出成功**，不表示程序通过验收。补导出失败不会删除旧 XML，因此只在补导出成功时收集历史运行的 XML。
 
+如果要在**只读归档**中查看已有运行，使用 `plc-fat-gym --artifacts-dir ARCHIVE report RUN_ID --format summary-json`。`ARCHIVE` 指包含原 `RUN_ID` 子目录的文件夹。它校验已保存的轨迹，仅输出一份 JSON 到标准输出，不写文件，也无需 IronPLC 或原始场景。摘要不含原路径、诊断或轨迹数值。退出码 0 只表示摘要生成成功，须单独查看 `recorded_outcome` 和 `case_scope`（旧记录可为 `unknown`）；读取或校验失败时退出 2，不输出摘要。`trace_cases_verified` 是校验通过的用例轨迹数量，不代表证据独立可信或有签名。
+
 ### Docker（隔离离线运行）
 
 ```bash

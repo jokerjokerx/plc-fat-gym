@@ -1104,3 +1104,41 @@ def test_new_accepted_snapshot_with_empty_selection_is_invalid_but_legacy_scope_
     assert ScenarioRunReport.model_validate(old).case_scope == "unknown"
     with pytest.raises(ValueError, match="accepted selection"):
         ScenarioRunReport.model_validate({**old, "declared_case_count": 7, "selected_case_ids": []})
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_cli_summary_is_read_only_and_excludes_paths_and_diagnostics(tmp_path, legacy):
+    run_id = "run_review_001"
+    root = tmp_path / run_id
+    root.mkdir()
+    report = _make_acceptance_report(
+        run_id=run_id, outcome=AcceptanceOutcome.REJECTED, compilation_passed=False,
+        compile_diagnostics=[Diagnostic(message="Private diagnostic at /local/build/candidate.st")],
+    ).model_dump(mode="json")
+    report["trace_path"] = None
+    if not legacy:
+        report.update(declared_case_count=7, selected_case_ids=["tc01_normal_start"])
+    snapshot = root / "result.json"
+    snapshot.write_text(json.dumps(report), encoding="utf-8")
+    for name in ("report.json", "report.html", "junit.xml"):
+        (root / name).write_bytes(b"existing export stays unchanged\n")
+    before = {p.name: (p.stat().st_mtime_ns, p.read_bytes()) for p in root.iterdir()}
+
+    result = RUNNER.invoke(app, _cli(tmp_path, "report", run_id, "--format", "summary-json",
+                                     scenarios_dir=tmp_path / "absent"))
+    assert result.exit_code == 0 and result.stderr == ""
+    assert json.loads(result.stdout) == {
+        "kind": "virtual_acceptance_summary", "schema_version": "1.0", "simulation_only": True,
+        "run_id": run_id, "recorded_outcome": "REJECTED", "compilation_passed": False,
+        "case_scope": "unknown" if legacy else "subset", "declared_case_count": None if legacy else 7,
+        "selected_case_count": None if legacy else 1, "case_results": 0,
+        "passed_cases": 0, "failed_cases": 0, "error_cases": 0, "unsupported_cases": 0,
+        "inconclusive_cases": 0, "trace_cases_verified": 0,
+    }
+    assert {p.name: (p.stat().st_mtime_ns, p.read_bytes()) for p in root.iterdir()} == before
+
+    # A copied directory with a different name must not be read as that run.
+    root.rename(root.with_name("renamed_archive"))
+    renamed = RUNNER.invoke(app, _cli(tmp_path, "report", "renamed_archive", "--format", "summary-json"))
+    assert renamed.exit_code == 2 and renamed.stdout == ""
+    assert "saved run ID does not match" in renamed.stderr

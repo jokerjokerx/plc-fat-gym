@@ -917,12 +917,15 @@ def compare_command(
 def report_command(
     ctx: typer.Context,
     run_id: str = typer.Argument(..., help="Managed run id created by `run`."),
-    format: str = typer.Option("both", "--format", help="Export format: html, json, both (HTML + JSON), or junit."),
+    format: str = typer.Option(
+        "both", "--format",
+        help="html, json, both (HTML + JSON), junit, or summary-json (read-only stdout).",
+    ),
 ) -> None:
-    """Export a persisted run as HTML, JSON, or JUnit XML."""
+    """Export a persisted run, or inspect it without writing a file."""
 
-    if format not in ("html", "json", "both", "junit"):
-        _fail("--format must be one of: html, json, both, junit", 2)
+    if format not in ("html", "json", "both", "junit", "summary-json"):
+        _fail("--format must be one of: html, json, both, junit, summary-json", 2)
 
     state = _state(ctx)
     html_path: Optional[Path] = None
@@ -932,10 +935,35 @@ def report_command(
     try:
         with _make_engine(state) as engine:
             report = engine.get_test_results(run_id)
+            if format == "summary-json" and report.run_id != run_id:
+                raise ReportEvidenceError("saved run ID does not match its archive directory")
             run_dir = resolve_within_root(engine.artifacts_dir, run_id)
             if not run_dir.is_dir():
                 raise FileNotFoundError(f"run {run_id!r} not found under the artifacts root")
             traces = _load_traces(engine, report)
+            if format == "summary-json":
+                selected = report.selected_case_ids
+                # Deliberate allowlist: never serialize the source report or its
+                # paths, free-form diagnostics, test payloads, or input/output values.
+                _emit_json({
+                    "kind": "virtual_acceptance_summary",
+                    "schema_version": "1.0",
+                    "simulation_only": True,
+                    "run_id": run_id,
+                    "recorded_outcome": report.outcome.value,
+                    "compilation_passed": report.compilation_passed,
+                    "case_scope": report.case_scope,
+                    "declared_case_count": report.declared_case_count,
+                    "selected_case_count": len(selected) if selected is not None else None,
+                    "case_results": len(report.test_results),
+                    "passed_cases": report.passed_cases,
+                    "failed_cases": report.failed_cases,
+                    "error_cases": report.error_cases,
+                    "unsupported_cases": report.unsupported_cases,
+                    "inconclusive_cases": report.inconclusive_cases,
+                    "trace_cases_verified": len(traces),
+                })
+                return
             if format == "junit":
                 junit_path = export_junit_report(report, run_dir)
             if format in ("html", "both"):
@@ -948,6 +976,10 @@ def report_command(
                 )
     except _HANDLED_ERRORS as exc:
         _fail(str(exc), 2)
+    except OSError:
+        if format == "summary-json":
+            _fail("could not read saved evidence", 2)
+        raise
 
     typer.echo(f"Run: {run_id}")
     typer.echo(f"Recorded outcome: {report.outcome.value} | {report.case_scope_summary()}")

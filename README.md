@@ -140,6 +140,8 @@ Scan-interval support is declared per scenario in `environment.supported_scan_in
 - **[uv](https://docs.astral.sh/uv/)** for environment and command execution
 - **IronPLC v0.241.0** binaries (`ironplcc` and `ironplcmcp` are required; `ironplcvm` and `ironplcvmd` are included in the official release). The adapter looks in `PLC_FAT_GYM_IRONPLC_DIR`, then `.tools/ironplc`, then `PATH`.
 
+**Check your installation:** `uv run plc-fat-gym doctor` checks the scenario files and the two required tools in the same trusted local IronPLC installation. Use `--json` in CI; exit 0 means these checks match the tested **0.241.0** setup, not that a program passed. Exit 1 includes next steps for missing tools, a failed/timed-out version probe, a version mismatch, or an empty/invalid scenario directory. Set `PLC_FAT_GYM_IRONPLC_DIR` to the trusted install folder or use `--scenarios-dir DIR` before `doctor`. The check only invokes `ironplcc version` (3-second timeout); it does not launch MCP/VM, compile a program, install software, or connect to a device.
+
 #### Install IronPLC v0.241.0
 
 **Linux x86_64 (musl release tarball):**
@@ -182,7 +184,7 @@ plc-fat-gym scenarios
 
 The wheel bundles the five scenarios, three JSON Schemas, and the documentation under `plc_fat_gym/_data/`, so an installation outside the source checkout still lists 5 scenarios / 40 test cases / 26 defect samples. IronPLC remains an external toolchain and is discovered as described above. The runtime dependency on the MCP Python SDK is `mcp>=2.0,<3` (locked to 2.3.0 in `uv.lock`); the server uses the v2 `MCPServer` API.
 
-### Install and run the minimal closed-loop demo
+### Install and run the virtual scan-trace demo
 
 ```bash
 uv sync --python 3.12
@@ -192,7 +194,6 @@ uv run python examples/minimal_fat_demo.py
 Verified output on the real backend (abridged):
 
 ```text
-PLC-FAT-Gym minimal closed-loop FAT demo
 Scenario: conveyor_sorting_001 - 自动化分拣传送带综合控制
 Suite   : 7 acceptance test cases
 Backend : real ironplc 0.241.0 (iec61131-3-ed2)
@@ -220,7 +221,6 @@ First failure: tc05_sensor_fault_alarm @ scan 5: Conveyor expected False, got Tr
 7/7 PASS
 Result: ACCEPTED
 
-Closed-loop check: REJECTED -> ACCEPTED
 ```
 
 ### Python API
@@ -330,8 +330,8 @@ Example MCP client configuration (replace the absolute path with your checkout; 
 - Scenario schema v1.0, strict duplicate-key rejection, Pydantic + JSON Schema validation, and 5 complete scenarios / 40 test cases / 26 defect samples.
 - `AcceptanceEngine`, `AssertionEngine`, `RegressionEngine`, `TestQualityEngine`, deterministic virtual clock, sticky inputs, end-of-scan output sampling, typed comparisons, float tolerances, and sandboxed isolated runs.
 - JSONL trace recorder/replay/diff with SHA-256 fingerprints; JSON and escaped standalone HTML evidence reports.
-- Python API, Typer CLI (`version`, `scenarios`, `show`, `backends`, `validate`, `compile`, `run`, `quality`, `compare`, `report`, `mcp-serve`), and MCP stdio server with 13 tools.
-- CI workflow (Ubuntu and Windows, Python 3.12 and 3.13) with real IronPLC installation (SHA-256 on Linux, SHA-512 on Windows), scenario/schema validation, core boundary static checks, coverage-gated tests, packaged-data wheel smoke checks, and the closed-loop demo. CI configuration is verified locally only where stated; Docker/CI execution requires the hosted environment.
+- Python API, Typer CLI (`version`, `scenarios`, `show`, `doctor`, `backends`, `validate`, `compile`, `run`, `quality`, `compare`, `report`, `mcp-serve`), and MCP stdio server with 13 tools.
+- CI workflow (Ubuntu and Windows, Python 3.12 and 3.13) with real IronPLC installation (SHA-256 on Linux, SHA-512 on Windows), scenario/schema validation, core boundary static checks, coverage-gated tests, packaged-data wheel smoke checks, and the virtual scan-trace demo. CI configuration is verified locally only where stated; Docker/CI execution requires the hosted environment.
 
 ### Not implemented / Roadmap
 

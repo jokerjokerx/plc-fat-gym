@@ -260,7 +260,8 @@ def _probe_version(ironplcc_path: str | None) -> str:
     return "unavailable"
 
 
-def _do_discover(override_dir: Path | None) -> IronPlcDiscovery:
+def find_ironplc_binaries(override_dir: Path | None = None) -> dict[str, str]:
+    """Find the toolchain selected by the adapter, without launching a process."""
     dirs: list[Path] = []
 
     def add_base(base: Path) -> None:
@@ -316,28 +317,35 @@ def _do_discover(override_dir: Path | None) -> IronPlcDiscovery:
                     binaries[base] = str(exe.resolve())
                 except OSError:
                     binaries[base] = str(exe)
-        available = "ironplcc" in binaries and "ironplcmcp" in binaries
-        version = _probe_version(binaries.get("ironplcc"))
-        if available and version == "unavailable":
-            vm_exe = binaries.get("ironplcvm")
-            if vm_exe:
-                flags = int(getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else 0
-                try:
-                    cp = subprocess.run(
-                        [vm_exe, "version"],
-                        capture_output=True,
-                        text=True,
-                        timeout=15,
-                        creationflags=flags,
-                        check=False,
-                    )
-                    m = re.search(r"version\s+([0-9][^\s]*)", (cp.stdout or "") + (cp.stderr or ""))
-                    if m:
-                        version = m.group(1)
-                except (OSError, subprocess.SubprocessError):
-                    pass
-        return IronPlcDiscovery(binaries=binaries, version=version, available=available)
-    return IronPlcDiscovery({}, "unavailable", False)
+        return binaries
+    return {}
+
+
+def _do_discover(override_dir: Path | None) -> IronPlcDiscovery:
+    binaries = find_ironplc_binaries(override_dir)
+    if not binaries:
+        return IronPlcDiscovery({}, "unavailable", False)
+    available = "ironplcc" in binaries and "ironplcmcp" in binaries
+    version = _probe_version(binaries.get("ironplcc"))
+    if available and version == "unavailable":
+        vm_exe = binaries.get("ironplcvm")
+        if vm_exe:
+            flags = int(getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else 0
+            try:
+                cp = subprocess.run(
+                    [vm_exe, "version"],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    creationflags=flags,
+                    check=False,
+                )
+                m = re.search(r"version\s+([0-9][^\s]*)", (cp.stdout or "") + (cp.stderr or ""))
+                if m:
+                    version = m.group(1)
+            except (OSError, subprocess.SubprocessError):
+                pass
+    return IronPlcDiscovery(binaries=binaries, version=version, available=available)
 
 
 def discover_ironplc(

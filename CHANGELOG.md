@@ -6,6 +6,11 @@ The format follows Keep a Changelog principles, and versions use semantic versio
 
 ## [Unreleased]
 
+### Added
+
+- Send virtual acceptance cases to a CI test dashboard with `plc-fat-gym run … --junit` or re-export a saved run with `plc-fat-gym report RUN_ID --format junit`. The original verdicts and exit codes stay unchanged. A run rejected before any case executes still reports a gate error, not a green empty suite. The default report remains HTML + JSON. ([#6](https://github.com/jokerjokerx/plc-fat-gym/pull/6))
+- Inspect gaps in a scenario before running it: `plc-fat-gym show SCENARIO --coverage` (add `--json` for tooling) lists which outputs have explicit assertions, which BOOLs are checked in only one state, and which cases have none. This reads the written expectations; it does not measure executed code, prove defect detection, or contact a PLC. Plain `show` is unchanged. ([#7](https://github.com/jokerjokerx/plc-fat-gym/pull/7))
+
 ### Security
 
 - Isolate the IronPLC MCP child environment: pass only an allowlist (plus session-pinned `TEMP`/`TMP`/`TMPDIR`) instead of inheriting the full host environment, so API keys/proxies/SSH variables do not reach the toolchain process.
@@ -16,12 +21,17 @@ The format follows Keep a Changelog principles, and versions use semantic versio
 
 ### Fixed
 
+- Saved traces no longer compare as identical when scan numbers or virtual timestamps differ despite identical I/O. A truncated trace now reports the first missing sample's actual scan rather than its row number. ([#5](https://github.com/jokerjokerx/plc-fat-gym/pull/5))
 - `run_suite` no longer doubles the `suite_` prefix in persisted suite artifact directories.
 - Align wall-clock timeout documentation/example with the 5.0 s implementation limit.
 
-## [0.1.0] - 2026-12-16
+### Verification
 
-First public V0.1.0 release of the virtual-only IEC 61131-3 factory-acceptance test bench. All acceptance, test-quality, demo, and backend claims below are implemented against the real **IronPLC v0.241.0** toolchain; roadmap items are listed under "Not included".
+- At [#7](https://github.com/jokerjokerx/plc-fat-gym/pull/7), the Linux / Python 3.12 suite passed 221 tests with IronPLC 0.241.0 (83.93% Python line coverage). In the virtual conveyor demo, an independent JUnit reader saw 7 cases and 2 failures for the faulty program; the reference passed 7/7 ([#6](https://github.com/jokerjokerx/plc-fat-gym/pull/6)). These are software-only checks, not evidence of hardware performance or certification.
+
+## 0.1.0 source baseline (untagged)
+
+The notes below describe the earlier 0.1.0 source tree of the virtual-only IEC 61131-3 factory-acceptance test bench, not a tagged GitHub Release. All acceptance, test-quality, demo, and backend claims below are implemented against the real **IronPLC v0.241.0** toolchain; roadmap items are listed under "Not included".
 
 ### Added
 
@@ -57,7 +67,7 @@ First public V0.1.0 release of the virtual-only IEC 61131-3 factory-acceptance t
 - Typer CLI entry point `plc-fat-gym`:
   `version`, `scenarios`, `show`, `backends`, `validate`, `compile`, `run`, `quality`, `compare`, `report`, `mcp-serve`.
 - Official MCP Python SDK stdio server exposing **13** tools: `list_scenarios`, `get_scenario`, `get_io_schema`, `list_backends`, `validate_program`, `compile_program`, `run_scenario`, `run_suite`, `get_test_results`, `get_trace`, `compare_runs`, `export_report`, `evaluate_test_quality`. Tool inputs are limited to managed scenario IDs, candidate sources, and run IDs; no `host`/`ip`/`port`/`url`/`endpoint` parameters exist.
-- Closed-loop demo `examples/minimal_fat_demo.py`: `conveyor_sorting_001` defective `missing_sensor_fault_handler.st` evaluates to 5/7 `REJECTED` (both `tc05_sensor_fault_alarm` and `tc06_fault_recovery` catch the scan-5 sensor fault), and `reference.st` evaluates to 7/7 `ACCEPTED`, verified on real IronPLC v0.241.0.
+- Virtual scan-trace demo `examples/minimal_fat_demo.py`: `conveyor_sorting_001` defective `missing_sensor_fault_handler.st` evaluates to 5/7 `REJECTED` (both `tc05_sensor_fault_alarm` and `tc06_fault_recovery` catch the scan-5 sensor fault), and `reference.st` evaluates to 7/7 `ACCEPTED`, verified on real IronPLC v0.241.0.
 - End-to-end tests covering core, verification, real IronPLC backend integration, CLI/MCP/report layers.
 
 #### Security, documentation, and open-source governance
@@ -66,12 +76,12 @@ First public V0.1.0 release of the virtual-only IEC 61131-3 factory-acceptance t
 - Bilingual README ([README.md](README.md), [README.zh-CN.md](README.zh-CN.md)) with verified corpus counts, honest implemented-vs-roadmap sections, three interfaces, CLI/MCP usage, and real demo output.
 - [LICENSE](LICENSE) (MIT, 2026 PLC-FAT-Gym Contributors) with third-party dependency notices; [SECURITY.md](SECURITY.md); [CONTRIBUTING.md](CONTRIBUTING.md); `.gitignore`.
 - `Dockerfile` based on `python:3.12-slim` with pinned IronPLC v0.241.0 Linux musl release, checksum verification, `uv sync --frozen --no-dev`, and non-root runtime; isolated `docker-compose.yml` with `read_only`, `no-new-privileges:true`, dropped capabilities, `network_mode: none`, and only an `artifacts` volume.
-- GitHub Actions CI workflow `.github/workflows/ci.yml` for Ubuntu and Windows with Python 3.12 and 3.13 + `uv`: installs the matching IronPLC v0.241.0 release (SHA-256 on Linux, SHA-512 on Windows), validates all scenarios and JSON Schemas, checks core boundaries (no MCP SDK import in core layers and no real PLC/network-scanning dependencies), builds the wheel and smoke-checks packaged data outside the checkout, runs `pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80`, and runs the closed-loop demo.
+- GitHub Actions CI workflow `.github/workflows/ci.yml` for Ubuntu and Windows with Python 3.12 and 3.13 + `uv`: installs the matching IronPLC v0.241.0 release (SHA-256 on Linux, SHA-512 on Windows), validates all scenarios and JSON Schemas, checks core boundaries (no MCP SDK import in core layers and no real PLC/network-scanning dependencies), builds the wheel and smoke-checks packaged data outside the checkout, runs `pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80`, and runs the virtual scan-trace demo.
 - Repository ignores `.venv/`, caches, coverage output, `artifacts/`, local `.tools/` toolchains, and `.iplc` build artifacts.
 
 ### Fixed (pre-release hardening, 2026-12-17)
 
-- Packaging: the wheel now force-includes `scenarios/`, `schemas/`, and `docs/` under `plc_fat_gym/_data/`; `ScenarioLoader` falls back to that packaged data, so an installed wheel outside the source checkout still lists 5 scenarios / 40 test cases / 26 defects. `docs/architecture.md` is rewritten as the V0.1.0 as-built architecture and superseded design-baseline claims were removed from released docs.
+- Packaging: the wheel now force-includes `scenarios/`, `schemas/`, and `docs/` under `plc_fat_gym/_data/`; `ScenarioLoader` falls back to that packaged data, so an installed wheel outside the source checkout still lists 5 scenarios / 40 test cases / 26 defects. `docs/architecture.md` is rewritten as the V0.1.0 as-built architecture and superseded design-baseline claims were removed from the baseline docs.
 - Dependency declaration: the runtime requirement is `mcp>=2.0,<3` (the server uses the v2 `MCPServer` API), matching `uv.lock` (2.3.0).
 - Supply chain: Windows CI (PowerShell `Get-FileHash -Algorithm SHA512`) and the README now verify the SHA-512 digest found in the release's `.sha256` file for the Windows IronPLC installer; Linux/Docker continue to verify the tarball SHA-256.
 - Docker: the image creates `/app/artifacts` owned by the non-root runtime user so the Compose named volume is writable, and defines a health check (`plc-fat-gym scenarios`).

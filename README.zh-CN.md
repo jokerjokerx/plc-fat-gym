@@ -184,7 +184,7 @@ plc-fat-gym scenarios
 
 wheel 将 5 个场景、3 个 JSON Schema 与文档打包到 `plc_fat_gym/_data/`，因此在源码 checkout 之外安装后仍可列出 5 个场景 / 40 个用例 / 26 个缺陷样本。IronPLC 仍是外部工具链，按上文顺序发现。运行期 MCP Python SDK 依赖为 `mcp>=2.0,<3`（`uv.lock` 锁定 2.3.0）；服务端使用 v2 的 `MCPServer` API。
 
-### 运行最小闭环 Demo
+### 运行虚拟逐扫描轨迹演示
 
 ```bash
 uv sync --python 3.12
@@ -194,7 +194,6 @@ uv run python examples/minimal_fat_demo.py
 真实后端实测输出（节选）：
 
 ```text
-PLC-FAT-Gym minimal closed-loop FAT demo
 Scenario: conveyor_sorting_001 - 自动化分拣传送带综合控制
 Suite   : 7 acceptance test cases
 Backend : real ironplc 0.241.0 (iec61131-3-ed2)
@@ -222,7 +221,6 @@ First failure: tc05_sensor_fault_alarm @ scan 5: Conveyor expected False, got Tr
 7/7 PASS
 Result: ACCEPTED
 
-Closed-loop check: REJECTED -> ACCEPTED
 ```
 
 ### Python API
@@ -332,8 +330,8 @@ MCP 客户端配置示例（请把绝对路径替换为本机 checkout 路径；
 - 场景格式 `schema_version: "1.0"`、重复键拒绝、Pydantic + JSON Schema 双重校验；5 个完整工业案例、40 个独立用例、26 个人工审核缺陷样本。
 - `AcceptanceEngine`、`AssertionEngine`、`RegressionEngine`、`TestQualityEngine`；确定性虚拟时钟、输入保持语义、扫描末采样、严格类型比较、浮点容差与隔离临时沙箱。
 - JSONL 轨迹记录/重放/差异对比与 SHA-256 指纹；JSON 证据报告与自动转义的独立 HTML 报告。
-- Python API、Typer CLI（`version`、`scenarios`、`show`、`backends`、`validate`、`compile`、`run`、`quality`、`compare`、`report`、`mcp-serve`）与 13 工具 MCP stdio 服务端。
-- CI 工作流（Ubuntu 与 Windows，Python 3.12 与 3.13）：安装真实 IronPLC（Linux 校验 SHA-256，Windows 校验 SHA-512）、校验场景与 JSON Schema、核心层边界静态检查、覆盖率门禁测试、wheel 包内数据冒烟检查与闭环 Demo。CI 配置仅在注明范围内本地验证；Docker/CI 的实际执行需在托管环境完成。
+- Python API、Typer CLI（`version`、`scenarios`、`show`、`doctor`、`backends`、`validate`、`compile`、`run`、`quality`、`compare`、`report`、`mcp-serve`）与 13 工具 MCP stdio 服务端。
+- CI 工作流（Ubuntu 与 Windows，Python 3.12 与 3.13）：安装真实 IronPLC（Linux 校验 SHA-256，Windows 校验 SHA-512）、校验场景与 JSON Schema、核心层边界静态检查、覆盖率门禁测试、wheel 包内数据冒烟检查与虚拟逐扫描轨迹演示。CI 配置仅在注明范围内本地验证；Docker/CI 的实际执行需在托管环境完成。
 
 ### 尚未实现 / Roadmap
 

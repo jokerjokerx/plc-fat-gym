@@ -13,6 +13,8 @@ from .scenarios import ScenarioLoader
 
 TESTED_IRONPLC_VERSION = "0.241.0"
 _REQUIRED = ("ironplcc", "ironplcmcp")
+# Absolute executable + "version" needs neither search paths nor user credentials.
+_VERSION_ENV_ALLOWLIST = ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "LANG", "LC_ALL")
 
 
 def _version_probe(compiler: str) -> tuple[str, str | None, int | None]:
@@ -23,6 +25,8 @@ def _version_probe(compiler: str) -> tuple[str, str | None, int | None]:
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             encoding="utf-8", errors="replace", timeout=3, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            env={key: val for key in _VERSION_ENV_ALLOWLIST
+                 if (val := os.environ.get(key)) is not None},
         )
     except subprocess.TimeoutExpired:
         return "version_timeout", None, None

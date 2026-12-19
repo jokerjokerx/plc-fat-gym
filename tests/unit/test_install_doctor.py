@@ -97,3 +97,19 @@ def test_unusable_runtime_component_reported_without_running(monkeypatch):
     monkeypatch.setattr(doctor.subprocess, "run", lambda *a, **kw: pytest.fail("no subprocess expected"))
     result = doctor._toolchain()
     assert result["status"] == "not_executable" and result["not_executable"] == ["ironplcmcp"]
+
+
+def test_version_probe_only_inherits_minimal_environment(monkeypatch):
+    for key in ("FAKE_MODEL_API_KEY", "HTTPS_PROXY", "SSH_AUTH_SOCK", "GITHUB_TOKEN"):
+        monkeypatch.setenv(key, "fixture-sentinel")
+    monkeypatch.setenv("SYSTEMROOT", "fixture-systemroot")
+
+    def probe(args, **options):
+        child = options["env"]
+        assert child["SYSTEMROOT"] == "fixture-systemroot"
+        assert set(child) <= {"SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "LANG", "LC_ALL"}
+        assert "fixture-sentinel" not in child.values()
+        return subprocess.CompletedProcess(args, 0, stdout="ironplcc version 0.241.0")
+
+    monkeypatch.setattr(doctor.subprocess, "run", probe)
+    assert doctor._version_probe(sys.executable) == ("ok", "0.241.0", 0)

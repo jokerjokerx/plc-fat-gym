@@ -219,16 +219,26 @@ jobs:
           # loader also searches module ancestors for a source scenarios/.
           if [ -x .venv/bin/python ]; then
             base="$repo/.venv/bin/python"
-            py="$root/env/bin/python"
+            py="$root/work/.venv/bin/python"
           else
             base="$repo/.venv/Scripts/python.exe"
-            py="$root/env/Scripts/python.exe"
+            py="$root/work/.venv/Scripts/python.exe"
           fi
-          UV_PROJECT_ENVIRONMENT="$root/env" uv sync --python "$base" \
+          # Preload the locked dependencies offline; follow the README's explicit
+          # environment-directory install without requiring shell activation.
+          uv venv --python "$base" "$root/work/.venv"
+          UV_PROJECT_ENVIRONMENT="$root/work/.venv" uv sync --python "$base" \
             --frozen --offline --no-dev --no-install-project
-          uv pip install --python "$py" --offline --no-deps dist/*.whl
+          wheels=(dist/*.whl)
+          if [ "${#wheels[@]}" -ne 1 ] || [ ! -f "${wheels[0]}" ]; then
+            echo "Expected exactly one built wheel" >&2
+            exit 1
+          fi
+          wheel_name="$(basename "${wheels[0]}")"
+          cp "${wheels[0]}" "$root/work/"
           cd "$root/work"
-          unset PYTHONPATH
+          unset PYTHONPATH VIRTUAL_ENV
+          uv pip install --offline --no-deps --python .venv "./$wheel_name"
           "$py" -I - "$repo" < "$repo/.github/scripts/check_installed_wheel.py"
 
       - name: End-to-end closed-loop demo

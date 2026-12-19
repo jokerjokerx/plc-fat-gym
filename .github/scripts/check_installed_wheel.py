@@ -31,7 +31,13 @@ entrypoint = Path(sysconfig.get_path("scripts")) / ("plc-fat-gym.exe" if os.name
 assert entrypoint.is_file() and entrypoint.is_relative_to(prefix)
 assert cli("version").splitlines()[0] == f"plc-fat-gym {version('plc-fat-gym')}"
 
-scenarios = json.loads(cli("scenarios", "--json"))
+# The same no-activation launcher shown in both READMEs, from outside the checkout.
+from_uv = subprocess.run(
+    ["uv", "run", "--no-project", "--python", ".venv", "plc-fat-gym", "scenarios", "--json"],
+    env={**os.environ, "UV_OFFLINE": "1"}, stdin=subprocess.DEVNULL,
+    capture_output=True, encoding="utf-8", timeout=45, check=True,
+)
+scenarios = json.loads(from_uv.stdout)
 assert len(scenarios) == 5
 assert sum(s["test_case_count"] for s in scenarios) == 40
 assert sum(s["defect_sample_count"] for s in scenarios) == 26

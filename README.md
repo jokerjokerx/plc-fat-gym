@@ -4,7 +4,7 @@
 
 [简体中文](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Scenario Format](docs/scenario-format.md) · [MCP Tools](docs/mcp-tools.md) · [Safety Boundaries](docs/safety-boundaries.md)
 
-> **What a failed test looks like:** Two conveyor programs compile. With the same virtual inputs, the defective one passes **5/7**: at scan 5 the conveyor is still on when it should be off. The reference passes **7/7**. [Run the demo](#quick-start) · [See the script](examples/minimal_fat_demo.py)
+> **What a failed test looks like:** Two conveyor programs compile. With the same virtual inputs, the defective one passes **5/7**: at scan 5 the conveyor is still on when it should be off. The reference passes **7/7**. [View the evidence](docs/virtual-conveyor-report.md) · [Run the demo](#quick-start) · [See the script](examples/minimal_fat_demo.py)
 
 [![CI](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)

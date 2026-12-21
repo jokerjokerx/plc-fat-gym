@@ -63,17 +63,20 @@ assert inventory["kind"] == "static_output_assertions"
 alarm = next(row for row in inventory["outputs"] if row["output"] == "FaultAlarm")
 assert alarm["expected_bool_values"] == [False, True] and alarm["assertion_count"] >= 2
 
-# Create one real virtual archive with the installed package, then review it
+# Create real virtual archives with the installed package, then review them
 # without a discoverable compiler or the original scenario directory.
 with TemporaryDirectory(dir=Path.cwd(), prefix="archived-review-") as tmp:
     work = Path(tmp)
     archive = work / "archive"
-    case_id = "tc02_enable_single_count"
-    scenario = "auto_counter_004"
-    source = ScenarioLoader().load_scenario(scenario).reference_source
-    assert source is not None
+    case_id = "tc05_sensor_fault_alarm"
+    scenario = "conveyor_sorting_001"
+    bundle = ScenarioLoader().load_scenario(scenario)
+    assert bundle.reference_source is not None
+    defect = bundle.defective_sources["missing_sensor_fault_handler"]
     with AcceptanceEngine(artifacts_dir=archive) as engine:
-        saved = engine.run_scenario(scenario, source, test_case_ids=[case_id])
+        bad = engine.run_scenario(scenario, defect, test_case_ids=[case_id])
+        saved = engine.run_scenario(scenario, bundle.reference_source, test_case_ids=[case_id])
+    assert bad.outcome.value == "REJECTED" and bad.failed_cases == 1
     assert saved.outcome.value == "ACCEPTED" and saved.passed_cases == 1
 
     def snapshot(root):
@@ -84,16 +87,29 @@ with TemporaryDirectory(dir=Path.cwd(), prefix="archived-review-") as tmp:
         return ("--artifacts-dir", root, "--scenarios-dir", work / "no-scenario",
                 "report", saved.run_id, "--format", "summary-json")
 
+    def pair_args(root):
+        return ("--artifacts-dir", root, "--scenarios-dir", work / "no-scenario",
+                "compare", bad.run_id, saved.run_id, "--summary-json")
+
     before = snapshot(archive)
     summary = json.loads(cli(*review_args(archive), env=no_tools))
     assert summary["recorded_outcome"] == "ACCEPTED" and summary["case_scope"] == "subset"
     assert summary["selected_case_count"] == 1 and summary["trace_cases_verified"] == 1
+
+    pair = json.loads(cli(*pair_args(archive), env=no_tools))
+    assert pair["a"]["recorded_outcome"] == "REJECTED" and pair["b"]["recorded_outcome"] == "ACCEPTED"
+    assert pair["a"]["trace_cases_verified"] == pair["b"]["trace_cases_verified"] == 1
+    assert pair["comparison_scope"]["selection_relation"] == "same_subset"
+    assert pair["fix_count"] == 1 and pair["regression_count"] == 0
+    assert pair["recorded_setup_differences"] == [] and not pair["same_recorded_program_fingerprint"]
 
     incomplete = work / "incomplete-copy"
     shutil.copytree(archive, incomplete)
     (incomplete / saved.run_id / "traces" / f"{case_id}.jsonl").unlink()
     incomplete_before = snapshot(incomplete)
     assert cli(*review_args(incomplete), env=no_tools, expected=2, error_text="missing trace file") == ""
+    assert cli(*pair_args(incomplete), env=no_tools, expected=2,
+               error_text="cannot verify the candidate archive") == ""
     assert snapshot(archive) == before and snapshot(incomplete) == incomplete_before
 
 assert not Path("artifacts").exists()

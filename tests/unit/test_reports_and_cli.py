@@ -1172,3 +1172,120 @@ def test_misfiled_result_cannot_borrow_another_run_for_export_or_comparison(tmp_
         assert result.exit_code == 2 and result.stdout == "", args
         assert "saved run ID does not match" in result.stderr, args
     assert snapshot() == before
+
+
+def _write_virtual_archive(root, run_id, case_ids, *, passed, legacy=False, **metadata):
+    from plc_fat_gym.trace.recorder import TraceRecorder
+
+    run = root / run_id
+    results, streams = [], []
+    for case_id in case_ids:
+        case = run / "traces" / f"{case_id}.jsonl"
+        rows = [_trace_row(0, {"private_signal_value": passed})]
+        digest, _ = TraceRecorder().write_jsonl(case, rows, case_id)
+        result = _case_result(case_id, Verdict.PASS if passed else Verdict.FAIL).model_copy(
+            update={"completed_scans": len(rows), "trace_path": str(case), "trace_sha256": digest}
+        )
+        results.append(result)
+        streams.append(case.read_bytes())
+    (run / "trace.jsonl").write_bytes(b"".join(streams))
+    report = _make_acceptance_report(
+        run_id=run_id, outcome=AcceptanceOutcome.ACCEPTED if passed else AcceptanceOutcome.REJECTED,
+        results=results, compile_diagnostics=[Diagnostic(message="private_diagnostic")],
+    ).model_dump()
+    report.update(**metadata)
+    if not legacy:
+        report.update(declared_case_count=7, selected_case_ids=case_ids)
+    (run / "result.json").write_text(json.dumps(report), encoding="utf-8")
+    return run
+
+
+@pytest.mark.parametrize("b_case, comparison_status, fix_count", [
+    ("private_virtual_case", "comparable_case_scope", 1),
+    ("private_other_case", "not_comparable", None),
+])
+def test_cli_pair_summary_is_read_only_and_counts_only(tmp_path, b_case, comparison_status, fix_count):
+    _write_virtual_archive(tmp_path, "archive_a", ["private_virtual_case"], passed=False)
+    _write_virtual_archive(tmp_path, "archive_b", [b_case], passed=True,
+                           program_sha256="b" * 64, scan_interval_ms=15, seed=47,
+                           backend_version="/private/backend/version")
+    def snapshot():
+        return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*") if p.is_file()}
+
+    before = snapshot()
+    result = RUNNER.invoke(app, _cli(tmp_path, "compare", "archive_a", "archive_b", "--summary-json",
+                                     scenarios_dir=tmp_path / "missing"))
+    assert result.exit_code == 0 and result.stderr == ""
+    summary = json.loads(result.stdout)
+    assert summary["kind"] == "virtual_acceptance_comparison"
+    assert summary["simulation_only"] is True
+    assert summary["a"]["recorded_outcome"] == "REJECTED"
+    assert summary["b"]["recorded_outcome"] == "ACCEPTED"
+    assert summary["a"]["trace_cases_verified"] == summary["b"]["trace_cases_verified"] == 1
+    assert summary["comparison_scope"]["status"] == comparison_status
+    assert summary["fix_count"] == fix_count and summary["passed_delta"] == 1
+    assert not summary["same_recorded_program_fingerprint"]
+    assert summary["recorded_setup_differences"] == ["backend_version", "scan_interval_ms", "seed"]
+    assert "private" not in result.stdout and str(tmp_path) not in result.stdout
+    assert snapshot() == before
+
+
+@pytest.mark.parametrize("damage", ["case", "aggregate", "malformed_result", "different_scenario", "flags"])
+def test_cli_pair_summary_declines_to_publish_incomplete_or_mismatched_evidence(tmp_path, damage):
+    _write_virtual_archive(tmp_path, "archive_a", ["case_one"], passed=False)
+    b = _write_virtual_archive(tmp_path, "archive_b", ["case_one"], passed=True,
+                               scenario_sha256="c" * 64 if damage == "different_scenario" else "a" * 64)
+    if damage == "case":
+        (b / "traces" / "case_one.jsonl").unlink()
+    elif damage == "aggregate":
+        (b / "trace.jsonl").write_bytes(b"not trace data")
+    elif damage == "malformed_result":
+        (b / "result.json").write_text('{"invalid": "/private/path"}', encoding="utf-8")
+
+    args = ["compare", "archive_a", "archive_b", "--summary-json"]
+    if damage == "flags":
+        args.append("--json")
+    result = RUNNER.invoke(app, _cli(tmp_path, *args))
+    assert result.exit_code == 2 and result.stdout == ""
+    expected = {
+        "different_scenario": "same recorded scenario",
+        "flags": "choose either --json or --summary-json",
+    }.get(damage, "cannot verify the candidate archive")
+    assert expected in result.stderr
+    assert "/private/path" not in result.stderr
+    if damage == "case":
+        # A teaching summary is strict; legacy compare still reads available aggregate rows.
+        raw = RUNNER.invoke(app, _cli(tmp_path, "compare", "archive_a", "archive_b", "--json"))
+        assert raw.exit_code == 0
+        assert json.loads(raw.stdout)["fixes"] == ["case_one"]
+
+
+
+@pytest.mark.parametrize("legacy, scope", [(False, "shared_results_only"), (True, "unknown_selection")])
+def test_cli_pair_summary_distinguishes_raw_pass_delta_from_shared_regressions(tmp_path, legacy, scope):
+    _write_virtual_archive(tmp_path, "archive_a", ["case_a", "case_b"], passed=True, legacy=legacy)
+    _write_virtual_archive(tmp_path, "archive_b", ["case_b"], passed=True)
+    result = RUNNER.invoke(app, _cli(tmp_path, "compare", "archive_a", "archive_b", "--summary-json"))
+    assert result.exit_code == 0
+    report = json.loads(result.stdout)
+    assert report["comparison_scope"]["status"] == scope
+    assert report["comparison_scope"]["shared_result_count"] == 1
+    assert report["comparison_scope"]["a"]["case_scope"] == ("unknown" if legacy else "subset")
+    assert report["passed_delta"] == -1
+    assert report["regression_count"] == report["fix_count"] == 0
+    assert report["recorded_setup_differences"] == []
+    assert report["same_recorded_program_fingerprint"] is True
+
+
+def test_cli_pair_summary_requires_aggregate_trace_in_its_own_run(tmp_path):
+    _write_virtual_archive(tmp_path, "archive_a", ["case_one"], passed=True)
+    b = _write_virtual_archive(tmp_path, "archive_b", ["case_one"], passed=True)
+    aggregate = b / "trace.jsonl"
+    aggregate.rename(tmp_path / "loose-copy.jsonl")
+    try:
+        aggregate.symlink_to(tmp_path / "loose-copy.jsonl")
+    except (OSError, NotImplementedError):
+        pytest.skip("file symlinks unavailable")
+    result = RUNNER.invoke(app, _cli(tmp_path, "compare", "archive_a", "archive_b", "--summary-json"))
+    assert result.exit_code == 2 and result.stdout == ""
+    assert "cannot verify the candidate archive" in result.stderr

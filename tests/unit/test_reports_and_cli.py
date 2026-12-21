@@ -1289,3 +1289,37 @@ def test_cli_pair_summary_requires_aggregate_trace_in_its_own_run(tmp_path):
     result = RUNNER.invoke(app, _cli(tmp_path, "compare", "archive_a", "archive_b", "--summary-json"))
     assert result.exit_code == 2 and result.stdout == ""
     assert "cannot verify the candidate archive" in result.stderr
+
+
+
+@pytest.mark.parametrize("field", ["scenario_sha256", "program_sha256"])
+@pytest.mark.parametrize("invalid", ["", "a" * 63, "g" * 64, "/private/path", None])
+def test_cli_pair_summary_rejects_matching_but_unusable_fingerprints(tmp_path, field, invalid):
+    for run_id in ("archive_a", "archive_b"):
+        folder = _write_virtual_archive(tmp_path, run_id, ["case_one"], passed=True)
+        path = folder / "result.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if invalid is None:
+            data.pop(field)
+        else:
+            data[field] = invalid
+        path.write_text(json.dumps(data), encoding="utf-8")
+    result = RUNNER.invoke(app, _cli(tmp_path, "compare", "archive_a", "archive_b", "--summary-json"))
+    assert result.exit_code == 2 and result.stdout == ""
+    assert "cannot verify the baseline archive" in result.stderr
+    assert "/private/path" not in result.stderr
+    if invalid is not None:
+        # Leave the legacy comparison contract unchanged.
+        raw = RUNNER.invoke(app, _cli(tmp_path, "compare", "archive_a", "archive_b", "--json"))
+        assert raw.exit_code == 0
+
+
+def test_cli_pair_summary_treats_hex_fingerprints_as_case_insensitive(tmp_path):
+    _write_virtual_archive(tmp_path, "archive_a", ["case_one"], passed=True)
+    a = json.loads((tmp_path / "archive_a" / "result.json").read_text(encoding="utf-8"))
+    _write_virtual_archive(tmp_path, "archive_b", ["case_one"], passed=True,
+                           scenario_sha256=a["scenario_sha256"].upper(),
+                           program_sha256=a["program_sha256"].upper())
+    result = RUNNER.invoke(app, _cli(tmp_path, "compare", "archive_a", "archive_b", "--summary-json"))
+    assert result.exit_code == 0
+    assert json.loads(result.stdout)["same_recorded_program_fingerprint"] is True

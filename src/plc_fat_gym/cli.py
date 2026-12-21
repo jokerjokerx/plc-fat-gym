@@ -857,10 +857,19 @@ def _archive_comparison_summary(engine: AcceptanceEngine, run_id_a: str, run_id_
     def read(run_id: str, side: str) -> tuple[ScenarioRunReport, int]:
         try:
             report = engine.get_test_results(run_id)
-            return report, len(_load_traces(engine, report))
+            fingerprints = {
+                "scenario_sha256": report.scenario_sha256,
+                "program_sha256": report.program_sha256,
+            }
+            if any(not re.fullmatch(r"[0-9a-fA-F]{64}", value) for value in fingerprints.values()):
+                raise ReportEvidenceError("invalid recorded SHA-256 fingerprint")
+            checked = len(_load_traces(engine, report))
         except (_HANDLED_ERRORS + (OSError,)):
             # Strict evidence errors can include original paths or raw values.
-            _fail(f"cannot verify the {side} archive; inspect it locally with report RUN_ID --format summary-json", 2)
+            _fail(f"cannot verify the {side} archive; check result.json, SHA-256 fingerprints and saved traces", 2)
+        # Hexadecimal case is not part of fingerprint identity. Do not change
+        # the on-disk report or normalize the legacy comparison path.
+        return report.model_copy(update={key: value.lower() for key, value in fingerprints.items()}), checked
 
     a, checked_a = read(run_id_a, "baseline")
     b, checked_b = read(run_id_b, "candidate")

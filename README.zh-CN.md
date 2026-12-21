@@ -4,7 +4,7 @@
 
 [English](README.md) · [系统架构](docs/architecture.md) · [场景格式](docs/scenario-format.md) · [MCP 工具](docs/mcp-tools.md) · [安全边界](docs/safety-boundaries.md)
 
-> **这个测试能看出什么？** 两份传送带程序都能编译。同样的虚拟输入下，缺陷版只通过 **5/7**：第 5 号扫描时，传送带本应停止，输出却仍为开启。参考版通过 **7/7**。[复现步骤](#快速上手) · [演示脚本](examples/minimal_fat_demo.py)
+> **这个测试能看出什么？** 两份传送带程序都能编译。同样的虚拟输入下，缺陷版只通过 **5/7**：第 5 号扫描时，传送带本应停止，输出却仍为开启。参考版通过 **7/7**。[直接看实测](docs/virtual-conveyor-report.md) · [复现步骤](#快速上手) · [演示脚本](examples/minimal_fat_demo.py)
 
 [![CI](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jokerjokerx/plc-fat-gym/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)

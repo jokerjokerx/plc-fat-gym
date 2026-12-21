@@ -306,6 +306,18 @@ uv run --no-project --python .venv plc-fat-gym --artifacts-dir "ARCHIVE" report 
 
 **Copy the full original `RUN_ID/` directory** for strict review. You may move the archive root, but keep each run folder’s original name: reading, comparing or exporting a run fails if the folder name does not match the ID in `result.json`. Keep `result.json` and, when present, the aggregate `trace.jsonl` plus the recorded per-case files in `traces/`. If only the aggregate remains, `AcceptanceEngine.get_trace()` with a case ID can still replay available rows, but that does not mean the archive passes the strict summary or export checks.
 
+### Review two saved runs offline
+
+Put both original run directories under the same archive root. Compare the baseline (A) with the candidate (B) without rerunning either:
+
+```bash
+uv run --offline plc-fat-gym --artifacts-dir "ARCHIVE" compare BASELINE_ID CANDIDATE_ID --summary-json
+```
+
+For a wheel install, replace `uv run --offline plc-fat-gym` with `uv run --offline --no-project --python .venv plc-fat-gym`. No IronPLC or original scenario files are needed. The command checks each run's saved per-case and aggregate traces against its own record. It reports both recorded outcomes, scope, checked trace counts and the number of regressions/fixes among shared cases (`null` if there are none to pair). `passed_delta` is still the difference between raw pass totals. For example, if A passed two cases and B passed the one they share, the raw delta is −1 and the regression count is 0.
+
+`recorded_setup_differences` lists any differing backend name/version, scan interval or seed; an empty list is not proof of identical environments. `same_recorded_program_fingerprint` compares the saved program fingerprints, not the correctness of either program. The summary excludes source, local paths, diagnostics, run IDs, case names and raw trace values. It writes no files. Exit 0 means a comparison was generated, not that either run passed or that the archives are authenticated. The saved scenario and program fingerprints must each be 64 hexadecimal digits. Missing or inconsistent evidence, invalid fingerprints, or differing scenario identity/content/schema exits 2 with no JSON. Use ordinary `compare --json` for detailed trace differences; it is not a substitute for the strict summary checks. The two JSON options cannot be combined.
+
 ### Docker (isolated, offline runtime)
 
 ```bash

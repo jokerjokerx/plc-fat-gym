@@ -306,6 +306,18 @@ uv run --no-project --python .venv plc-fat-gym --artifacts-dir "ARCHIVE" report 
 
 **严格审阅时复制完整的原 `RUN_ID/` 目录。** 可以移动归档根目录，但请保留每个运行子目录的原名；如果子目录名与 `result.json` 中的运行 ID 不一致，读取、比较和导出都会失败。 保留 `result.json`，以及原来保存的聚合 `trace.jsonl` 和 `traces/` 下的逐用例轨迹。如果只剩聚合轨迹，带用例 ID 的 `AcceptanceEngine.get_trace()` 仍可回放可读的行，但不表示该归档通过严格摘要或导出校验。
 
+### 离线对比两次历史运行
+
+把两个原始运行目录放到同一个归档根目录下，不必重跑就能比较基线 A 和候选 B：
+
+```bash
+uv run --offline plc-fat-gym --artifacts-dir "ARCHIVE" compare BASELINE_ID CANDIDATE_ID --summary-json
+```
+
+如果用 wheel 安装，把开头的 `uv run --offline plc-fat-gym` 换成 `uv run --offline --no-project --python .venv plc-fat-gym`。不需要 IronPLC 或原始场景文件。命令会按各自的记录校验逐用例和聚合轨迹，给出两侧的记录判定、用例范围、轨迹核对数，以及共同用例里的回归和修复数（没有可配对的结果时为 `null`）。`passed_delta` 仍是原始通过数之差。例如 A 通过两例，B 只运行并通过其中共同的一例，原始差值是 −1，但回归数是 0。
+
+`recorded_setup_differences` 列出记录中不同的后端名称/版本、扫描间隔或种子；列表为空不代表环境完全相同。`same_recorded_program_fingerprint` 是两份记录内的程序指纹是否相同，不说明程序是否正确。摘要不包含源码、本地路径、诊断、运行 ID、用例名称或原始轨迹值，也不写文件。退出 0 只表示成功生成比较，不表示验收通过或归档可信。记录中的场景和程序指纹都必须是 64 位十六进制数。证据缺失、不一致、指纹无效，或场景 ID、内容、Schema 不同，退出 2 且不输出 JSON。需要具体轨迹差异时用普通的 `compare --json`，它不等同于严格核对；两个 JSON 选项不能同时使用。
+
 ### Docker（隔离离线运行）
 
 ```bash

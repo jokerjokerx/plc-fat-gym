@@ -222,7 +222,7 @@ def verify_aggregate_trace(run_dir: Path, report: Any) -> None:
     """Verify ``trace.jsonl`` against the per-case report evidence."""
 
     results = list(getattr(report, "test_results", []) or [])
-    aggregate_path = run_dir / "trace.jsonl"
+    aggregate_path = resolve_within_root(run_dir, "trace.jsonl")
     if not aggregate_path.is_file():
         raise ReportEvidenceError(
             f"aggregate trace.jsonl is missing for run {getattr(report, 'run_id', '?')!r}"

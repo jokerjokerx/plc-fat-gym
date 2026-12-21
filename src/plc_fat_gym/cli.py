@@ -51,7 +51,7 @@ from .reports.json_report import (
 from .scenarios import ScenarioValidationError
 from .scenarios.coverage import AssertionInventory, assertion_inventory
 from .verification.assertions import AcceptanceOutcome, ScenarioRunReport
-from .verification.regression import RegressionReport
+from .verification.regression import RegressionEngine, RegressionReport
 from .verification.test_quality import TestQualityReport
 
 APP_HELP: str = (
@@ -853,16 +853,82 @@ def quality_command(
 # --------------------------------------------------------------------------- compare
 
 
+def _archive_comparison_summary(engine: AcceptanceEngine, run_id_a: str, run_id_b: str) -> dict[str, Any]:
+    def read(run_id: str, side: str) -> tuple[ScenarioRunReport, int]:
+        try:
+            report = engine.get_test_results(run_id)
+            fingerprints = {
+                "scenario_sha256": report.scenario_sha256,
+                "program_sha256": report.program_sha256,
+            }
+            if any(not re.fullmatch(r"[0-9a-fA-F]{64}", value) for value in fingerprints.values()):
+                raise ReportEvidenceError("invalid recorded SHA-256 fingerprint")
+            checked = len(_load_traces(engine, report))
+        except (_HANDLED_ERRORS + (OSError,)):
+            # Strict evidence errors can include original paths or raw values.
+            _fail(f"cannot verify the {side} archive; check result.json, SHA-256 fingerprints and saved traces", 2)
+        # Hexadecimal case is not part of fingerprint identity. Do not change
+        # the on-disk report or normalize the legacy comparison path.
+        return report.model_copy(update={key: value.lower() for key, value in fingerprints.items()}), checked
+
+    a, checked_a = read(run_id_a, "baseline")
+    b, checked_b = read(run_id_b, "candidate")
+    try:
+        # Trace evidence was checked above. This summary reports recorded
+        # verdict transitions only and does not compute raw I/O differences.
+        comparison = RegressionEngine.compare(a, b)
+    except ValueError:
+        _fail("cannot compare archives without the same recorded scenario ID, contents and schema", 2)
+
+    scope = comparison.comparison_scope
+    assert scope is not None
+
+    def side(report: ScenarioRunReport, checked: int) -> dict[str, Any]:
+        return {
+            "recorded_outcome": report.outcome.value,
+            "passed_cases": report.passed_cases,
+            "trace_cases_verified": checked,
+        }
+
+    setup_fields = ("backend_name", "backend_version", "scan_interval_ms", "seed")
+    return {
+        "kind": "virtual_acceptance_comparison",
+        "schema_version": "1.0",
+        "simulation_only": True,
+        "a": side(a, checked_a),
+        "b": side(b, checked_b),
+        "comparison_scope": scope.model_dump(mode="json"),
+        "passed_delta": comparison.passed_delta,
+        "regression_count": len(comparison.regressions) if scope.shared_result_count else None,
+        "fix_count": len(comparison.fixes) if scope.shared_result_count else None,
+        "recorded_setup_differences": [
+            field for field in setup_fields if getattr(a, field) != getattr(b, field)
+        ],
+        "same_recorded_program_fingerprint": a.program_sha256 == b.program_sha256,
+    }
+
+
 @app.command("compare")
 def compare_command(
     ctx: typer.Context,
     run_id_a: str = typer.Argument(..., help="Baseline run id."),
     run_id_b: str = typer.Argument(..., help="Candidate run id."),
-    as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON."),
+    as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON, including trace differences."),
+    summary_json: bool = typer.Option(
+        False, "--summary-json", help="Strictly check both archives and emit counts without trace values.",
+    ),
 ) -> None:
     """Compare two persisted runs for regressions, fixes and trace divergence."""
 
+    if as_json and summary_json:
+        _fail("choose either --json or --summary-json", 2)
     state = _state(ctx)
+    if summary_json:
+        with _make_engine(state) as engine:
+            summary = _archive_comparison_summary(engine, run_id_a, run_id_b)
+        _emit_json(summary)
+        return
+
     comparison: Optional[RegressionReport] = None
     try:
         with _make_engine(state) as engine:

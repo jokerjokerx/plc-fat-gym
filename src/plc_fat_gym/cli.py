@@ -876,7 +876,6 @@ def _archive_comparison_summary(engine: AcceptanceEngine, run_id_a: str, run_id_
 
     def side(report: ScenarioRunReport, checked: int) -> dict[str, Any]:
         return {
-            "run_id": report.run_id,
             "recorded_outcome": report.outcome.value,
             "passed_cases": report.passed_cases,
             "trace_cases_verified": checked,

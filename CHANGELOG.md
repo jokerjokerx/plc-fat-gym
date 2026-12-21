@@ -52,7 +52,6 @@ The notes below describe the earlier 0.1.0 source tree of the virtual-only IEC 6
 
 ### Added
 
-- Review two saved virtual runs without IronPLC or scenario files using `compare BASELINE_ID CANDIDATE_ID --summary-json`. It strictly checks both trace bundles and reports recorded outcomes, case scope, shared verdict-transition counts and recorded setup differences without exposing raw traces or writing files. Existing comparison outputs and exit codes are unchanged.
 #### Real virtual PLC backend
 
 - `IronPLCBackend` driving the real `ironplcc`, `ironplcvm`, `ironplcmcp`, and `ironplcvmd` v0.241.0 toolchain through the `ironplcmcp` stdio JSON-RPC server.

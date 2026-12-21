@@ -1205,15 +1205,15 @@ def _write_virtual_archive(root, run_id, case_ids, *, passed, legacy=False, **me
     ("private_other_case", "not_comparable", None),
 ])
 def test_cli_pair_summary_is_read_only_and_counts_only(tmp_path, b_case, comparison_status, fix_count):
-    _write_virtual_archive(tmp_path, "archive_a", ["private_virtual_case"], passed=False)
-    _write_virtual_archive(tmp_path, "archive_b", [b_case], passed=True,
+    _write_virtual_archive(tmp_path, "private_archive_a", ["private_virtual_case"], passed=False)
+    _write_virtual_archive(tmp_path, "private_archive_b", [b_case], passed=True,
                            program_sha256="b" * 64, scan_interval_ms=15, seed=47,
                            backend_version="/private/backend/version")
     def snapshot():
         return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*") if p.is_file()}
 
     before = snapshot()
-    result = RUNNER.invoke(app, _cli(tmp_path, "compare", "archive_a", "archive_b", "--summary-json",
+    result = RUNNER.invoke(app, _cli(tmp_path, "compare", "private_archive_a", "private_archive_b", "--summary-json",
                                      scenarios_dir=tmp_path / "missing"))
     assert result.exit_code == 0 and result.stderr == ""
     summary = json.loads(result.stdout)

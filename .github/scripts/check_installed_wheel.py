@@ -97,6 +97,7 @@ with TemporaryDirectory(dir=Path.cwd(), prefix="archived-review-") as tmp:
     assert summary["selected_case_count"] == 1 and summary["trace_cases_verified"] == 1
 
     pair = json.loads(cli(*pair_args(archive), env=no_tools))
+    assert "run_id" not in pair["a"] and "run_id" not in pair["b"]
     assert pair["a"]["recorded_outcome"] == "REJECTED" and pair["b"]["recorded_outcome"] == "ACCEPTED"
     assert pair["a"]["trace_cases_verified"] == pair["b"]["trace_cases_verified"] == 1
     assert pair["comparison_scope"]["selection_relation"] == "same_subset"

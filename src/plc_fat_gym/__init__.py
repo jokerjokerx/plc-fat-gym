@@ -23,7 +23,7 @@ IronPLC toolchain (``ironplcc`` / ``ironplcmcp``) deployed under
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .backends import get_backend, list_backends
 from .core import (

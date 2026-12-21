@@ -1,7 +1,7 @@
 # PLC-FAT-Gym Architecture (V0.1.0, as-built)
 
-> **Status:** as-built architecture of this source tree, with package metadata version
-> `0.1.0`. The version identifies a source baseline, not a published release.
+> **Status:** architecture of the historical 0.1.0 source baseline. See the
+> [changelog](../CHANGELOG.md) for later package releases and changes.
 > It supersedes the earlier design baseline; where an older baseline, a design
 > note, or an inline comment disagrees with this file, this file and the runtime behaviour
 > win. **Virtual-only. Not a functional-safety certification tool.** See

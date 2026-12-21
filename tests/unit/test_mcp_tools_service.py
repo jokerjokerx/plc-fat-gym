@@ -484,7 +484,7 @@ def test_mcp_server_factory_and_stdio_launcher(monkeypatch, tmp_path: Path) -> N
     )
     assert isinstance(server, MCPServer)
     assert SERVER_NAME == "plc-fat-gym"
-    assert SERVER_VERSION == "0.1.0"
+    assert SERVER_VERSION == "0.1.1"
 
     calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
 

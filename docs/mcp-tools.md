@@ -26,7 +26,7 @@
 
 `create_mcp_server` 接受 `scenarios_dir` / `artifacts_dir`，用于协议级测试指向隔离临时目录；`lifespan` 在服务退出时调用 `engine.close()` 释放虚拟 PLC 子进程与缓存。
 
-服务名 `plc-fat-gym`，版本 `0.1.0`；`initialize` 返回的 `instructions` 包含上述虚拟隔离声明与「编译通过 ≠ 功能验收」提示。
+服务名 `plc-fat-gym`，版本 `0.1.1`；`initialize` 返回的 `instructions` 包含上述虚拟隔离声明与「编译通过 ≠ 功能验收」提示。
 
 ## 2. 启动方式
 

@@ -9,7 +9,7 @@ services:
         IRONPLC_VERSION: "0.241.0"
         IRONPLC_SHA256: "7339d862d137def67c401647236cd4417557ee8c19f0891f5ce7faaab33c6449"
         UV_VERSION: "0.12.3"
-    image: plc-fat-gym:0.1.0
+    image: plc-fat-gym:0.1.1
     platform: linux/amd64
     init: true
     read_only: true

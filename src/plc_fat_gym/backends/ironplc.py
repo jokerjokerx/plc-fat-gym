@@ -75,7 +75,7 @@ BACKEND_NAME = "ironplc"
 DEFAULT_DIALECT = "iec61131-3-ed2"
 SUPPORTED_DIALECTS = ("iec61131-3-ed2", "iec61131-3-ed3", "rusty", "codesys", "twincat")
 MCP_PROTOCOL_VERSION = "2025-03-26"
-PACKAGE_VERSION = "0.1.0"
+PACKAGE_VERSION = "0.1.1"
 
 # Resource ceilings enforced by the IronPLC MCP `run` tool (limits can only be tightened,
 # never loosened; v0.241.0 runner.rs EffectiveLimits::DEFAULTS).

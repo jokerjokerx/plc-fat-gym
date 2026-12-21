@@ -23,7 +23,7 @@ uv run pytest -q
 uv run pytest --cov=plc_fat_gym --cov-report=term-missing --cov-fail-under=80
 uv run python examples/minimal_fat_demo.py
 uv build
-uv pip install dist/plc_fat_gym-0.1.0-py3-none-any.whl
+uv pip install dist/plc_fat_gym-0.1.1-py3-none-any.whl
 plc-fat-gym scenarios
 ```
 

@@ -1334,7 +1334,7 @@ def test_test_quality_engine_zero_valid_samples_returns_none_rate():
 
 
 def test_public_exports_include_engine_and_verification_models():
-    assert plc_fat_gym.__version__ == "0.1.0"
+    assert plc_fat_gym.__version__ == "0.1.1"
     for name in [
         "AcceptanceEngine",
         "SuiteRunItem",

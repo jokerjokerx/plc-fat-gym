@@ -19,7 +19,7 @@ from ..core.engine import AcceptanceEngine
 from .tools import DEFAULT_TRACE_ROWS, SAFETY_NOTE, PlcFatGymTools
 
 SERVER_NAME: str = "plc-fat-gym"
-SERVER_VERSION: str = "0.1.0"
+SERVER_VERSION: str = "0.1.1"
 SERVER_INSTRUCTIONS: str = (
     "PLC-FAT-Gym — virtual-only Factory Acceptance Test (FAT) bench for IEC 61131-3 "
     "Structured Text programs. Simulation-only virtual PLC environment — no physical "

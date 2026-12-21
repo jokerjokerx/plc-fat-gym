@@ -18,7 +18,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     if [ "$arch" != "amd64" ]; then \
-        echo "PLC-FAT-Gym V0.1.0 requires linux/amd64 (current: ${arch})" >&2; \
+        echo "PLC-FAT-Gym V0.1.1 requires linux/amd64 (current: ${arch})" >&2; \
         exit 1; \
     fi
 

@@ -11,7 +11,7 @@
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)
 ![IronPLC v0.241.0](https://img.shields.io/badge/IronPLC-v0.241.0-6f42c1.svg)
 ![Scenario schema v1.0](https://img.shields.io/badge/scenario%20schema-v1.0-blue.svg)
-![Source baseline 0.1.0](https://img.shields.io/badge/source_baseline-0.1.0-orange.svg)
+[![GitHub Release](https://img.shields.io/github/v/release/jokerjokerx/plc-fat-gym)](https://github.com/jokerjokerx/plc-fat-gym/releases)
 
 > **Virtual-only. Not a functional-safety certification tool.**
 > PLC-FAT-Gym executes candidate IEC 61131-3 Structured Text programs only inside isolated virtual software PLC backends. It is not certified or assessed under IEC 61508, IEC 62061, ISO 13849, or any other functional-safety standard, and it is not a substitute for hardware-in-the-loop (HIL) testing, certified safety PLCs, or on-site FAT/SAT. See [Safety & Certification Boundary](#safety--certification-boundary).
@@ -181,13 +181,13 @@ The Windows asset is an NSIS installer. Silent installation requires no administ
 
 ### Install from a built wheel
 
-From the checkout root, run the same commands in **Linux/macOS shell or Windows PowerShell**. Choose an unused sibling directory (`../plc-fat-wheel` below). No shell activation, administrator access or PATH edit is needed. If you already have the wheel, place it in a new folder outside the checkout, open a shell there and start at `uv venv`. The filename below is for version 0.1.0; substitute your wheel’s actual filename.
+From the checkout root, run the same commands in **Linux/macOS shell or Windows PowerShell**. Choose an unused sibling directory (`../plc-fat-wheel` below). No shell activation, administrator access or PATH edit is needed. If you already have the wheel, place it in a new folder outside the checkout, open a shell there and start at `uv venv`. Get the wheel from [GitHub Releases](https://github.com/jokerjokerx/plc-fat-gym/releases). The filename below is for version 0.1.1; substitute your wheel’s actual filename.
 
 ```text
 uv build --wheel --out-dir ../plc-fat-wheel
 cd ../plc-fat-wheel
 uv venv --python 3.12 .venv
-uv pip install --python .venv ./plc_fat_gym-0.1.0-py3-none-any.whl
+uv pip install --python .venv ./plc_fat_gym-0.1.1-py3-none-any.whl
 uv run --no-project --python .venv plc-fat-gym scenarios
 ```
 

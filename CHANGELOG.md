@@ -6,7 +6,11 @@ The format follows Keep a Changelog principles, and versions use semantic versio
 
 ## [Unreleased]
 
-These are changes on `main` since the untagged 0.1.0 source baseline. Package metadata still reads `0.1.0`; the entries below do not announce a new release.
+## [0.1.1] - 2026-12-21
+
+First versioned distribution since the untagged 0.1.0 source baseline. The wheel contains the virtual scenarios and reporting tools, not the external IronPLC compiler. No physical PLC or machinery is involved.
+
+快速体验：下载 wheel 后可直接列出 5 个虚拟场景；传送带演示和锁定的依赖清单在源代码包中。
 
 ### Added
 

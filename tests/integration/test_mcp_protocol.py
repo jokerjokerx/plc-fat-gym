@@ -147,7 +147,7 @@ async def test_mcp_initialize_handshake_and_exactly_13_tools(tmp_path: Path) -> 
     async with _mcp_session(tmp_path / "artifacts") as (session, init):
         assert init.protocol_version
         assert init.server_info.name == "plc-fat-gym"
-        assert init.server_info.version == "0.1.0"
+        assert init.server_info.version == "0.1.1"
 
         instructions = (init.instructions or "").lower()
         assert "simulation-only" in instructions

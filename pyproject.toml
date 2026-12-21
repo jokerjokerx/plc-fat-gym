@@ -1,6 +1,6 @@
 [project]
 name = "plc-fat-gym"
-version = "0.1.0"
+version = "0.1.1"
 description = "PLC-FAT-Gym: virtual-only deterministic IEC 61131-3 factory-acceptance test bench powered by the real IronPLC toolchain (not a functional-safety certification tool)"
 readme = "README.md"
 requires-python = ">=3.12"

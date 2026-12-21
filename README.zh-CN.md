@@ -11,7 +11,7 @@
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg?logo=python&logoColor=white)
 ![IronPLC v0.241.0](https://img.shields.io/badge/IronPLC-v0.241.0-6f42c1.svg)
 ![Scenario schema v1.0](https://img.shields.io/badge/scenario%20schema-v1.0-blue.svg)
-![源码基线 0.1.0](https://img.shields.io/badge/source_baseline-0.1.0-orange.svg)
+[![GitHub 版本下载](https://img.shields.io/github/v/release/jokerjokerx/plc-fat-gym)](https://github.com/jokerjokerx/plc-fat-gym/releases)
 
 > **纯虚拟环境；不是功能安全认证工具。**
 > PLC-FAT-Gym 仅在隔离的虚拟软件 PLC 后端中执行候选 IEC 61131-3 Structured Text 程序。本工具不具备 IEC 61508、IEC 62061、ISO 13849 或任何其他工业功能安全标准的认证、评估或合格评定，不可替代硬件在环（HIL）测试、认证安全 PLC 或真实现场 FAT/SAT。详见[安全与认证边界](#安全与认证边界)。
@@ -181,13 +181,13 @@ Windows 资产是 NSIS 安装器，静默安装无需管理员权限；不要不
 
 ### 从构建好的 wheel 安装
 
-从源码仓库根目录开始，以下命令可直接用于 **Linux/macOS 终端或 Windows PowerShell**。选一个尚未使用的同级目录（示例为 `../plc-fat-wheel`），不需激活环境、管理员权限或改 PATH。如果已经有 wheel，把它放到源码仓库以外的新目录，在该目录打开终端，从 `uv venv` 这一行开始。下方文件名对应 0.1.0，请按实际 wheel 文件名替换。
+从源码仓库根目录开始，以下命令可直接用于 **Linux/macOS 终端或 Windows PowerShell**。选一个尚未使用的同级目录（示例为 `../plc-fat-wheel`），不需激活环境、管理员权限或改 PATH。如果已经有 wheel，把它放到源码仓库以外的新目录，在该目录打开终端，从 `uv venv` 这一行开始。可从 [GitHub Releases](https://github.com/jokerjokerx/plc-fat-gym/releases) 下载 wheel。下方文件名对应 0.1.1，请按实际 wheel 文件名替换。
 
 ```text
 uv build --wheel --out-dir ../plc-fat-wheel
 cd ../plc-fat-wheel
 uv venv --python 3.12 .venv
-uv pip install --python .venv ./plc_fat_gym-0.1.0-py3-none-any.whl
+uv pip install --python .venv ./plc_fat_gym-0.1.1-py3-none-any.whl
 uv run --no-project --python .venv plc-fat-gym scenarios
 ```
 

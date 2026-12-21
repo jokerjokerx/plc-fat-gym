@@ -210,6 +210,7 @@ Suite   : 7 acceptance test cases
 Backend : real ironplc 0.241.0 (iec61131-3-ed2)
 
 === Step 1: defective candidate (missing_sensor_fault_handler) ===
+Compile: OK
   [PASS] tc01_normal_start
   [PASS] tc02_normal_stop
   [PASS] tc03_material_sorting
@@ -222,6 +223,7 @@ Result: REJECTED
 First failure: tc05_sensor_fault_alarm @ scan 5: Conveyor expected False, got True
 
 === Step 2: fixed reference implementation ===
+Compile: OK
   [PASS] tc01_normal_start
   [PASS] tc02_normal_stop
   [PASS] tc03_material_sorting
@@ -233,6 +235,16 @@ First failure: tc05_sensor_fault_alarm @ scan 5: Conveyor expected False, got Tr
 Result: ACCEPTED
 
 ```
+
+With no flags, the demo writes no archive. The two `Compile: OK` lines matter: the script stops if either example fails to compile, rather than treating a compiler rejection as the intended assertion failure.
+
+To give a reviewer the two virtual runs without asking them to install IronPLC, generate the workshop pair on your machine:
+
+```bash
+uv run python examples/minimal_fat_demo.py --archive-dir demo-evidence
+```
+
+Choose a new directory. The script refuses to replace an existing path and prints the baseline and candidate run IDs only after reopening both saved results, matching them to the actual runs and checking their traces. If the demo stops early, a newly created directory may contain a partial run, not a verified pair. Copy the full directory with both run folders intact. The reviewer can use [the offline pair command](#review-two-saved-runs-offline) with those two IDs and no IronPLC or scenario files. Full archives can contain local artifact paths; use the counts-only summary for public sharing. This is a fictional virtual teaching example, not a real conveyor test.
 
 ### Python API
 

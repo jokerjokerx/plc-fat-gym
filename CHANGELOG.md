@@ -34,6 +34,7 @@ These are changes on `main` since the untagged 0.1.0 source baseline. Package me
 
 ### Fixed
 
+- The virtual conveyor workshop demo now distinguishes compilation failure from the intended assertion failure using the production acceptance engine. It keeps its no-archive default and can optionally save a fresh baseline/candidate pair for strict offline review; existing archive paths are refused.
 - Refuse to read, compare, or re-export a saved run when its directory name differs from the recorded run ID. Misfiled results can no longer produce a successful HTML, JSON or JUnit export using a different directory’s traces. Existing exports are left intact.
 
 - Saved traces no longer compare as identical when scan numbers or virtual timestamps differ despite identical I/O. A truncated trace now reports the first missing sample's actual scan rather than its row number. ([#5](https://github.com/jokerjokerx/plc-fat-gym/pull/5))

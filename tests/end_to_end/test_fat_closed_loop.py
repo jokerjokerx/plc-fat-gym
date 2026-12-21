@@ -12,13 +12,19 @@ Covers:
 from __future__ import annotations
 
 import ast
+import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from typer.testing import CliRunner
+
+from plc_fat_gym.backends.ironplc import find_ironplc_binaries
+from plc_fat_gym.cli import app
 from plc_fat_gym.core import AcceptanceEngine
 from plc_fat_gym.verification import AcceptanceOutcome, DefectCategory
 
@@ -389,7 +395,7 @@ def test_static_no_real_plc_fieldbus_or_network_scanning_library_imports() -> No
 # =============================================================================
 
 
-def test_minimal_fat_demo_script_exits_zero_with_closed_loop_evidence() -> None:
+def test_minimal_fat_demo_script_exits_zero_with_closed_loop_evidence(tmp_path: Path) -> None:
     env = os.environ.copy()
     # Emulate the cp1252 pipe of a Windows CI runner on every platform so the
     # demo's own stdio setup is exercised instead of an inherited UTF-8 mode.
@@ -398,7 +404,7 @@ def test_minimal_fat_demo_script_exits_zero_with_closed_loop_evidence() -> None:
 
     completed = subprocess.run(
         [sys.executable, str(EXAMPLE_SCRIPT)],
-        cwd=str(ROOT),
+        cwd=str(tmp_path),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -416,3 +422,98 @@ def test_minimal_fat_demo_script_exits_zero_with_closed_loop_evidence() -> None:
     assert "Closed-loop check: REJECTED -> ACCEPTED" in output
     assert "Closed-loop check: UNEXPECTED RESULT" not in output
     assert "ironplc 0.241.0" in output
+    assert output.count("Compile: OK") == 2
+    assert not list(tmp_path.iterdir())
+
+
+
+def _demo_process(script, cwd, *args, env=None):
+    return subprocess.run(
+        [sys.executable, str(script), *map(str, args)], cwd=cwd, env=env,
+        capture_output=True, encoding="utf-8", errors="replace", timeout=240,
+    )
+
+
+def _archive_snapshot(root):
+    return {p.relative_to(root): (p.read_bytes(), p.stat().st_mtime_ns)
+            for p in root.rglob("*") if p.is_file()}
+
+
+def test_demo_archives_pair_for_review_without_starting_backend(tmp_path, monkeypatch):
+    archive = tmp_path / "virtual evidence"
+    demo = _demo_process(EXAMPLE_SCRIPT, tmp_path, "--archive-dir", archive)
+    assert demo.returncode == 0, demo.stdout + demo.stderr
+    baseline = next(line.removeprefix("Baseline run ID: ") for line in demo.stdout.splitlines()
+                    if line.startswith("Baseline run ID: "))
+    candidate = next(line.removeprefix("Candidate run ID: ") for line in demo.stdout.splitlines()
+                     if line.startswith("Candidate run ID: "))
+    assert {p.name for p in archive.iterdir()} == {baseline, candidate}
+    before = _archive_snapshot(archive)
+    reader_copy = tmp_path / "archive transferred to reviewer"
+    shutil.copytree(archive, reader_copy)
+    # The report's original absolute storage paths are now unavailable.
+    original = archive.rename(tmp_path / "original moved out of the way")
+    copy_before = _archive_snapshot(reader_copy)
+
+    def no_backend(*args, **kwargs):
+        pytest.fail("offline comparison must not start the virtual backend")
+
+    monkeypatch.setattr(AcceptanceEngine, "_get_backend", no_backend)
+    result = CliRunner().invoke(app, [
+        "--scenarios-dir", str(tmp_path / "unavailable"), "--artifacts-dir", str(reader_copy),
+        "compare", baseline, candidate, "--summary-json",
+    ])
+    assert result.exit_code == 0, result.output
+    pair = json.loads(result.stdout)
+    assert pair["fix_count"] == 2 and pair["regression_count"] == 0
+    assert pair["a"] == {"recorded_outcome": "REJECTED", "passed_cases": 5, "trace_cases_verified": 7}
+    assert pair["b"] == {"recorded_outcome": "ACCEPTED", "passed_cases": 7, "trace_cases_verified": 7}
+    assert _archive_snapshot(reader_copy) == copy_before
+    assert _archive_snapshot(original) == before
+
+    again = _demo_process(EXAMPLE_SCRIPT, tmp_path, "--archive-dir", original)
+    assert again.returncode != 0
+    assert "Archive destination already exists" in again.stderr
+    assert "Baseline run ID:" not in again.stdout
+    assert _archive_snapshot(original) == before
+
+
+def _stage_demo(root):
+    demo = root / "examples" / EXAMPLE_SCRIPT.name
+    demo.parent.mkdir()
+    shutil.copyfile(EXAMPLE_SCRIPT, demo)
+    shutil.copytree(SRC_ROOT, root / "src" / "plc_fat_gym", ignore=shutil.ignore_patterns("__pycache__"))
+    bundle = root / "scenarios" / "conveyor_sorting_001"
+    shutil.copytree(SCENARIOS_DIR / bundle.name, bundle)
+    return demo, bundle
+
+
+def test_demo_stops_after_real_compile_rejection(tmp_path):
+    demo, bundle = _stage_demo(tmp_path)
+    (bundle / "defective_examples" / "missing_sensor_fault_handler.st").write_text(
+        "Intentionally invalid synthetic classroom fixture.\n", encoding="utf-8",
+    )
+    # Locate the actual pinned toolchain from the original checkout, not the
+    # stripped-down demo copy.
+    cc = Path(find_ironplc_binaries()["ironplcc"])
+    env = {**os.environ, "PLC_FAT_GYM_IRONPLC_DIR": str(cc.parent)}
+    result = _demo_process(demo, tmp_path, env=env)
+    assert result.returncode == 1
+    assert "Compile: FAILED" in result.stdout
+    assert "Closed-loop check: UNEXPECTED RESULT" in result.stdout
+    assert "did not compile" in result.stderr
+    assert "Step 2:" not in result.stdout
+    assert "Candidate run ID:" not in result.stdout
+
+
+def test_demo_without_virtual_toolchain_does_not_create_archive(tmp_path):
+    demo, _ = _stage_demo(tmp_path)
+    safe_keys = {"SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL"}
+    env = {k: val for k, val in os.environ.items() if k.upper() in safe_keys}
+    env["PATH"] = ""
+    archive = tmp_path / "new-archive"
+    result = _demo_process(demo, tmp_path, "--archive-dir", archive, env=env)
+    assert result.returncode == 1
+    assert "IronPLC is unavailable" in result.stderr
+    assert "Step 1:" not in result.stdout
+    assert not archive.exists()

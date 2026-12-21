@@ -210,6 +210,7 @@ Suite   : 7 acceptance test cases
 Backend : real ironplc 0.241.0 (iec61131-3-ed2)
 
 === Step 1: defective candidate (missing_sensor_fault_handler) ===
+Compile: OK
   [PASS] tc01_normal_start
   [PASS] tc02_normal_stop
   [PASS] tc03_material_sorting
@@ -222,6 +223,7 @@ Result: REJECTED
 First failure: tc05_sensor_fault_alarm @ scan 5: Conveyor expected False, got True
 
 === Step 2: fixed reference implementation ===
+Compile: OK
   [PASS] tc01_normal_start
   [PASS] tc02_normal_stop
   [PASS] tc03_material_sorting
@@ -233,6 +235,16 @@ First failure: tc05_sensor_fault_alarm @ scan 5: Conveyor expected False, got Tr
 Result: ACCEPTED
 
 ```
+
+默认运行不写归档。两行 `Compile: OK` 很重要：如果示例无法编译，脚本会停止，不会把编译失败当成预期的虚拟断言失败。
+
+要把两次虚拟运行交给不装 IronPLC 的同学审阅，可先在自己的环境生成课堂归档：
+
+```bash
+uv run python examples/minimal_fat_demo.py --archive-dir demo-evidence
+```
+
+请选一个新目录，脚本不会覆盖已有路径。只有两次虚拟运行都符合演示预期、轨迹文件也通过核对后，才会输出基线和候选的运行 ID。如果演示提前停止，新目录可能只包含部分结果，不能当成一对已核对的归档。完整复制目录，保留两个运行子目录。审阅者用这两个 ID 运行[离线对比命令](#离线对比两次历史运行)，无需 IronPLC 或场景文件。完整归档可能包含本地产物路径；公开分享请用仅输出计数的摘要。这是虚构的虚拟课堂示例，不是实物传送带测试。
 
 ### Python API
 

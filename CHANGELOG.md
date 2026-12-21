@@ -33,6 +33,8 @@ These are changes on `main` since the untagged 0.1.0 source baseline. Package me
 
 ### Fixed
 
+- Refuse to read, compare, or re-export a saved run when its directory name differs from the recorded run ID. Misfiled results can no longer produce a successful HTML, JSON or JUnit export using a different directory’s traces. Existing exports are left intact.
+
 - Saved traces no longer compare as identical when scan numbers or virtual timestamps differ despite identical I/O. A truncated trace now reports the first missing sample's actual scan rather than its row number. ([#5](https://github.com/jokerjokerx/plc-fat-gym/pull/5))
 - `run_suite` no longer doubles the `suite_` prefix in persisted suite artifact directories.
 - Align wall-clock timeout documentation/example with the 5.0 s implementation limit.

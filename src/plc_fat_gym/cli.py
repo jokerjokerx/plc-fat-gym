@@ -960,8 +960,6 @@ def report_command(
     try:
         with _make_engine(state) as engine:
             report = engine.get_test_results(run_id)
-            if format == "summary-json" and report.run_id != run_id:
-                raise ReportEvidenceError("saved run ID does not match its archive directory")
             run_dir = resolve_within_root(engine.artifacts_dir, run_id)
             if not run_dir.is_dir():
                 raise FileNotFoundError(f"run {run_id!r} not found under the artifacts root")

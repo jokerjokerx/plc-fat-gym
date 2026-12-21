@@ -304,7 +304,7 @@ uv run --no-project --python .venv plc-fat-gym --artifacts-dir "ARCHIVE" report 
 
 `ARCHIVE` is the directory that contains the original `RUN_ID` folder. This command checks the saved trace files, prints one JSON object to stdout, and writes nothing. It does not need IronPLC or the original scenario. The summary omits original paths, diagnostics and trace values. Exit 0 means the summary was generated; read `recorded_outcome` and `case_scope` (including `unknown` on older records) separately. Failed reads or trace checks exit 2 and print no summary. `trace_cases_verified` counts checked case traces, not independently trusted or signed evidence.
 
-**Copy the full original `RUN_ID/` directory** for strict review. Keep `result.json` and, when present, the aggregate `trace.jsonl` plus the recorded per-case files in `traces/`. If only the aggregate remains, `AcceptanceEngine.get_trace()` with a case ID can still replay available rows, but that does not mean the archive passes the strict summary or export checks.
+**Copy the full original `RUN_ID/` directory** for strict review. You may move the archive root, but keep each run folder’s original name: reading, comparing or exporting a run fails if the folder name does not match the ID in `result.json`. Keep `result.json` and, when present, the aggregate `trace.jsonl` plus the recorded per-case files in `traces/`. If only the aggregate remains, `AcceptanceEngine.get_trace()` with a case ID can still replay available rows, but that does not mean the archive passes the strict summary or export checks.
 
 ### Docker (isolated, offline runtime)
 

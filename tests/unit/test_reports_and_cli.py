@@ -1142,3 +1142,33 @@ def test_cli_summary_is_read_only_and_excludes_paths_and_diagnostics(tmp_path, l
     renamed = RUNNER.invoke(app, _cli(tmp_path, "report", "renamed_archive", "--format", "summary-json"))
     assert renamed.exit_code == 2 and renamed.stdout == ""
     assert "saved run ID does not match" in renamed.stderr
+
+
+def test_misfiled_result_cannot_borrow_another_run_for_export_or_comparison(tmp_path):
+    # The source run still exists. Only its result was copied into the wrong folder.
+    # Previously the exports checked the source folder and wrote into the copy.
+    original = tmp_path / "original_run"
+    misfiled = tmp_path / "misfiled_run"
+    original.mkdir()
+    misfiled.mkdir()
+    report = _make_acceptance_report(
+        run_id=original.name, outcome=AcceptanceOutcome.REJECTED, compilation_passed=False,
+    ).model_copy(update={"trace_path": None})
+    for root in (original, misfiled):
+        (root / "result.json").write_text(report.model_dump_json(), encoding="utf-8")
+    for name in ("junit.xml", "report.json", "report.html"):
+        (misfiled / name).write_bytes(b"existing export\n")
+
+    def snapshot():
+        return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*") if p.is_file()}
+
+    before = snapshot()
+    commands = [
+        ("report", misfiled.name, "--format", fmt)
+        for fmt in ("summary-json", "json", "html", "both", "junit")
+    ] + [("compare", original.name, misfiled.name, "--json")]
+    for args in commands:
+        result = RUNNER.invoke(app, _cli(tmp_path, *args))
+        assert result.exit_code == 2 and result.stdout == "", args
+        assert "saved run ID does not match" in result.stderr, args
+    assert snapshot() == before

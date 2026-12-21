@@ -304,7 +304,7 @@ uv run --no-project --python .venv plc-fat-gym --artifacts-dir "ARCHIVE" report 
 
 `ARCHIVE` 指包含原 `RUN_ID` 子目录的文件夹。该命令校验已保存的轨迹，仅输出一份 JSON 到标准输出，不写文件，也无需 IronPLC 或原始场景。摘要不含原路径、诊断或轨迹数值。退出码 0 只表示摘要生成成功，须单独查看 `recorded_outcome` 和 `case_scope`（旧记录可为 `unknown`）；读取或校验失败时退出 2，不输出摘要。`trace_cases_verified` 是校验通过的用例轨迹数量，不代表证据独立可信或有签名。
 
-**严格审阅时复制完整的原 `RUN_ID/` 目录。** 保留 `result.json`，以及原来保存的聚合 `trace.jsonl` 和 `traces/` 下的逐用例轨迹。如果只剩聚合轨迹，带用例 ID 的 `AcceptanceEngine.get_trace()` 仍可回放可读的行，但不表示该归档通过严格摘要或导出校验。
+**严格审阅时复制完整的原 `RUN_ID/` 目录。** 可以移动归档根目录，但请保留每个运行子目录的原名；如果子目录名与 `result.json` 中的运行 ID 不一致，读取、比较和导出都会失败。 保留 `result.json`，以及原来保存的聚合 `trace.jsonl` 和 `traces/` 下的逐用例轨迹。如果只剩聚合轨迹，带用例 ID 的 `AcceptanceEngine.get_trace()` 仍可回放可读的行，但不表示该归档通过严格摘要或导出校验。
 
 ### Docker（隔离离线运行）
 

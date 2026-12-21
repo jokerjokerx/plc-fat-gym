@@ -777,9 +777,12 @@ class AcceptanceEngine:
             raise FileNotFoundError(
                 f"result.json for run {run_id!r} not found at {result_path}"
             )
-        return ScenarioRunReport.model_validate_json(
+        report = ScenarioRunReport.model_validate_json(
             result_path.read_text(encoding="utf-8")
         )
+        if report.run_id != run_id:
+            raise ValueError("saved run ID does not match its archive directory")
+        return report
 
     def get_trace(
         self,

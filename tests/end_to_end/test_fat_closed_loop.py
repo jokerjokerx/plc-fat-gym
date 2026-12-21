@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -517,3 +518,34 @@ def test_demo_without_virtual_toolchain_does_not_create_archive(tmp_path):
     assert "IronPLC is unavailable" in result.stderr
     assert "Step 1:" not in result.stdout
     assert not archive.exists()
+
+
+
+@pytest.mark.parametrize("damage", ["missing", "malformed", "changed"])
+def test_demo_never_announces_pair_with_bad_saved_result(tmp_path, monkeypatch, capsys, damage):
+    original_write = AcceptanceEngine._write_result_json
+
+    def damage_candidate(report, path):
+        original_write(report, path)
+        if report.program_id != "reference":
+            return
+        if damage == "missing":
+            path.unlink()
+        elif damage == "malformed":
+            path.write_text("Not JSON", encoding="utf-8")
+        else:
+            # A readable but different verdict must not be accepted solely
+            # because its trace bytes still match their stored fingerprints.
+            result = json.loads(path.read_text(encoding="utf-8"))
+            result["test_results"][0]["verdict"] = "FAIL"
+            path.write_text(json.dumps(result), encoding="utf-8")
+
+    monkeypatch.setattr(AcceptanceEngine, "_write_result_json", staticmethod(damage_candidate))
+    main = runpy.run_path(str(EXAMPLE_SCRIPT))["main"]
+    assert main(["--archive-dir", str(tmp_path / "new-archive")]) == 1
+    out, err = capsys.readouterr()
+    assert "7/7 PASS" in out                  # The reference really passed.
+    assert "Closed-loop check: UNEXPECTED RESULT" in out
+    assert "Candidate run ID:" not in out and "Baseline run ID:" not in out
+    assert "could not verify the saved workshop pair" in err
+    assert all(p.name not in out + err for p in (tmp_path / "new-archive").iterdir())

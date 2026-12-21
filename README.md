@@ -244,7 +244,7 @@ To give a reviewer the two virtual runs without asking them to install IronPLC, 
 uv run python examples/minimal_fat_demo.py --archive-dir demo-evidence
 ```
 
-Choose a new directory. The script refuses to replace an existing path and prints the baseline and candidate run IDs only after both virtual runs match the demonstration and their trace files check out. If the demo stops early, a newly created directory may contain a partial run, not a verified pair. Copy the full directory with both run folders intact. The reviewer can use [the offline pair command](#review-two-saved-runs-offline) with those two IDs and no IronPLC or scenario files. Full archives can contain local artifact paths; use the counts-only summary for public sharing. This is a fictional virtual teaching example, not a real conveyor test.
+Choose a new directory. The script refuses to replace an existing path and prints the baseline and candidate run IDs only after reopening both saved results, matching them to the actual runs and checking their traces. If the demo stops early, a newly created directory may contain a partial run, not a verified pair. Copy the full directory with both run folders intact. The reviewer can use [the offline pair command](#review-two-saved-runs-offline) with those two IDs and no IronPLC or scenario files. Full archives can contain local artifact paths; use the counts-only summary for public sharing. This is a fictional virtual teaching example, not a real conveyor test.
 
 ### Python API
 

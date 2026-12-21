@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from plc_fat_gym import AcceptanceEngine, AcceptanceOutcome, ScenarioRunReport  # noqa: E402
-from plc_fat_gym.reports import load_persisted_traces  # noqa: E402
+from plc_fat_gym import AcceptanceEngine, AcceptanceOutcome, RegressionEngine, ScenarioRunReport  # noqa: E402
+from plc_fat_gym.reports import ReportEvidenceError, load_persisted_traces  # noqa: E402
 from plc_fat_gym.verification.assertions import AssertionFailure  # noqa: E402
 
 SCENARIO_ID = "conveyor_sorting_001"
@@ -68,6 +68,23 @@ def _unexpected(reason: str) -> int:
     print("\nClosed-loop check: UNEXPECTED RESULT")
     print(reason, file=sys.stderr)
     return 1
+
+
+def _verify_workshop_pair(engine: AcceptanceEngine, a: ScenarioRunReport, b: ScenarioRunReport) -> None:
+    saved: list[ScenarioRunReport] = []
+    for report in (a, b):
+        recorded = engine.get_test_results(report.run_id)
+        if recorded != report:
+            raise ReportEvidenceError("saved result differs from the generated run")
+        if len(load_persisted_traces(engine, recorded)) != 7:
+            raise ReportEvidenceError("expected seven checked case traces on each side")
+        saved.append(recorded)
+
+    pair = RegressionEngine.compare(saved[0], saved[1])
+    scope = pair.comparison_scope
+    if (scope is None or scope.selection_relation != "same_full_suite" or scope.shared_result_count != 7
+            or len(pair.fixes) != 2 or pair.regressions):
+        raise ReportEvidenceError("expected two fixes and no regressions across seven shared cases")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,9 +137,15 @@ def main(argv: list[str] | None = None) -> int:
                 return _unexpected("The scenario changed between runs; no comparable demonstration pair.")
 
             if archive is not None:
-                load_persisted_traces(engine, a)
-                load_persisted_traces(engine, b)
+                try:
+                    _verify_workshop_pair(engine, a, b)
+                except (OSError, ValueError):
+                    return _unexpected(
+                        "could not verify the saved workshop pair; check the two result.json files and saved traces"
+                    )
     except (OSError, ValueError, KeyError) as exc:
+        if archive is not None:
+            return _unexpected("Could not complete the demonstration; check the sample files and archive destination.")
         return _unexpected(f"Could not complete the demonstration: {exc}")
 
     print("\nClosed-loop check: REJECTED -> ACCEPTED")

@@ -436,4 +436,4 @@ PLC-FAT-Gym checks a program's behavior scan by scan. If your change is in a dif
 
 Contributions of new industrial scenarios, human-reviewed defect samples, adapters, and documentation are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and report security issues privately as described in [SECURITY.md](SECURITY.md).
 
-The change history is in [CHANGELOG.md](CHANGELOG.md). PLC-FAT-Gym is released under the [MIT License](LICENSE); see the third-party dependency note at the end of that file.
+The change history is in [CHANGELOG.md](CHANGELOG.md). PLC-FAT-Gym is released under the [MIT License](LICENSE); third-party dependency attributions are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). For cross-tool evidence indexing (without merging tools or issuing a unified green light), see [docs/shared-evidence-index.md](docs/shared-evidence-index.md).
